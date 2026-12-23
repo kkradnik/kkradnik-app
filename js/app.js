@@ -1,0 +1,696 @@
+// Sučelje aplikacije KK Radnik: prikazi, obrasci i događaji.
+import { LIVE } from './config.js';
+import { $, STATUSI, TODAY, addDays, age, diff, esc, fmt, fmtDay, initials, iso, mem, nextWeekday, oibOk, parse, today } from './util.js';
+import { db, user, setUser, index } from './state.js';
+import * as server from './server.js';
+import * as demo from './demo.js';
+
+const api = LIVE ? server.api : demo.api;
+const PREGLED = LIVE ? '' : ' (u pregledu se ništa ne šalje)';
+const stClass = s => 'st-' + (s || 'bez').split(' ')[0];
+
+/* ---------- Uloge ---------- */
+const seesAll = () => ['Administrator', 'Uprava'].includes(user.uloga);
+const isAdmin = () => user.uloga === 'Administrator';
+const myGroups = () => seesAll() ? db.grupe : db.grupe.filter(g => user.grupe.includes(g.id));
+const canSeeFees = () => seesAll();
+const visibleRegs = () => seesAll() ? db.registracije : db.registracije.filter(r => r.trener === user.email || user.grupe.includes(r.grupa));
+const canEdit = gid => seesAll() || user.grupe.includes(gid);
+const canCoach = gid => isAdmin() || (user.uloga === 'Trener' && user.grupe.includes(gid)); // treninzi, status, probna djeca
+const visibleExcuses = () => seesAll() ? db.ispricnice : db.ispricnice.filter(r => r.trener === user.email || user.grupe.includes(r.grupa));
+
+/* ---------- Izračuni ---------- */
+const clan = id => index().clan.get(id);
+const grupa = id => index().grupa.get(id);
+const userName = email => db.imena[email] || email || 'nepoznato';
+const coachOf = g => g.trener || 'Trener nije upisan';
+const membersOf = gid => db.clanstva.filter(m => m.grupa === gid).map(m => ({ ...m, c: clan(m.clan) })).filter(m => m.c).sort((a, b) => (a.c.prezime + ' ' + a.c.ime).localeCompare(b.c.prezime + ' ' + b.c.ime, 'hr'));
+const trainingsOf = gid => index().poGrupi.get(gid) || [];
+const attendance = tid => index().poTreningu.get(tid) || [];
+const historyOf = cid => index().poClanu.get(cid) || []; // [{ t: trening, p: prisutan }], najnoviji prvi
+const presentIn = tid => attendance(tid).filter(d => d.p).length;
+const countedIn = tid => attendance(tid).length;
+const lastPresent = cid => historyOf(cid).find(d => d.p)?.t.datum || '';
+const trialTxt = n => n <= db.postavke.probni ? `${n}. od ${db.postavke.probni} probnih treninga` : `${n} probnih treninga (probno razdoblje: ${db.postavke.probni})`;
+const trialCount = (cid, gid) => historyOf(cid).filter(d => d.p && d.t.grupa === gid).length;
+const pctOf = ds => ds.length ? Math.round(100 * ds.filter(d => d.p).length / ds.length) : null;
+const FROM4 = iso(addDays(today, -28));
+const rate = gid => pctOf(trainingsOf(gid).filter(t => t.datum >= FROM4).flatMap(t => attendance(t.id)));
+const memberRate = (cid, gid) => pctOf(historyOf(cid).filter(d => d.t.grupa === gid && d.t.datum >= FROM4));
+// Izostanak se javlja tek kad grupa u aplikaciji ima treninge starije od dva tjedna.
+const missing = m => {
+  if (m.status !== 'Aktivan') return false;
+  const ts = trainingsOf(m.grupa), lp = lastPresent(m.clan);
+  return ts.length > 0 && diff(ts.at(-1).datum, TODAY) > 14 && ts.filter(t => diff(t.datum, TODAY) <= 14).length >= 2 && (!lp || diff(lp, TODAY) > 14);
+};
+const fee = cid => db.clanarine.find(x => x.clan === cid) || { red: '', izuzece: '', iznos: '' };
+function alerts() {
+  const out = { lij: [], izostanci: [], probni: [] };
+  const gids = new Set(myGroups().map(g => g.id));
+  const seen = new Set();
+  for (const m of db.clanstva.filter(m => gids.has(m.grupa))) {
+    const c = clan(m.clan);
+    if (['Aktivan', 'Pauza'].includes(m.status) && !seen.has(c.id)) {
+      seen.add(c.id);
+      if (!c.lij) out.lij.push({ m, c, txt: 'Nema datuma liječničkog pregleda', sort: -9999 });
+      else { const d = diff(TODAY, c.lij); if (d < 0) out.lij.push({ m, c, txt: `Liječnički istekao ${fmt(c.lij)}`, sort: d }); else if (d <= 30) out.lij.push({ m, c, txt: `Liječnički ističe za ${d} ${d === 1 ? 'dan' : 'dana'} (${fmt(c.lij)})`, sort: d }); }
+    }
+    if (missing(m)) {
+      const lp = lastPresent(c.id);
+      out.izostanci.push({ m, c, txt: lp ? `Zadnji dolazak ${fmt(lp)}` : 'Nema zabilježenog dolaska', sort: lp ? -diff(lp, TODAY) : -999 });
+    }
+    if (m.status === 'Probni' && !pendingReg(c.id)) { const n = trialCount(c.id, m.grupa); if (n >= db.postavke.probni) out.probni.push({ m, c, txt: `${n}. probni trening: ispuniti zahtjev za registraciju`, sort: -n }); }
+  }
+  for (const k in out) out[k].sort((a, b) => a.sort - b.sort);
+  return out;
+}
+const alertCount = () => { const a = alerts(); return a.lij.length + a.izostanci.length + a.probni.length; };
+// Ispričnice grupirane po zahtjevu, najnoviji prvi
+function requests(list = visibleExcuses()) {
+  const m = new Map();
+  for (const r of list) { if (!m.has(r.zahtjev)) m.set(r.zahtjev, []); m.get(r.zahtjev).push(r); }
+  return [...m.values()].sort((a, b) => b[0].poslano.localeCompare(a[0].poslano));
+}
+const openRequests = () => requests().filter(rs => rs[0].status === 'Zatraženo');
+const pendingReg = cid => db.registracije.find(r => r.clan === cid && r.status === 'Poslano');
+const openRegs = () => visibleRegs().filter(r => r.status === 'Poslano');
+const regRow = r => { const c = clan(r.clan); return row('registracije', esc(`Registracija: ${c.ime} ${c.prezime}`), esc(`${grupa(r.grupa).kratko} · ${userName(r.trener)} · ${fmt(r.poslano.slice(0, 10))}`), badge(r.status)); };
+const letter = r => { const c = clan(r.clan); return `Poštovani,\n\nmolimo opravdati izostanak s nastave za: ${c.ime} ${c.prezime}${c.razred ? `, ${c.razred}` : ''}, dana ${fmt(r.datum)}, zbog sudjelovanja na: ${r.razlog}.\n\n${c.ime} ${c.prezime} član je Košarkaškog kluba Radnik Križevci, grupa ${grupa(r.grupa).naziv}.\n\nS poštovanjem,\nKK Radnik Križevci`; };
+
+/* ---------- Prikazi ---------- */
+const view = $('#view');
+const badge = s => `<span class="badge ${stClass(s)}">${esc(s || 'Bez statusa')}</span>`;
+const row = (go, title, sub, right = '') => `<li><a class="row" href="#${go}"><span class="t"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${right}<span class="chev" aria-hidden="true">›</span></a></li>`;
+const back = (to, label) => `<button class="back" data-go="${to}">‹ ${esc(label)}</button>`;
+
+function vHome() {
+  const gs = myGroups();
+  const ms = db.clanstva.filter(m => gs.some(g => g.id === m.grupa));
+  const nA = new Set(ms.filter(m => m.status === 'Aktivan').map(m => m.clan)).size;
+  const nP = ms.filter(m => m.status === 'Probni').length;
+  const a = alerts(), nAl = a.lij.length + a.izostanci.length + a.probni.length;
+  const max = Math.max(1, ...gs.map(g => ms.filter(m => m.grupa === g.id && ['Aktivan', 'Probni', 'Pauza'].includes(m.status)).length));
+  const bars = gs.map(g => {
+    const c = s => ms.filter(m => m.grupa === g.id && m.status === s).length;
+    const A = c('Aktivan'), P = c('Probni'), Z = c('Pauza');
+    return `<button class="gbar" data-go="grupa-${g.id.toLowerCase()}" aria-label="${esc(g.naziv)}: ${A} aktivnih, ${P} probnih, ${Z} na pauzi"><b>${esc(g.kratko)}</b><span class="track"><i class="s-a" style="width:${100 * A / max}%"></i><i class="s-p" style="width:${100 * P / max}%"></i><i class="s-z" style="width:${100 * Z / max}%"></i></span><em>${A + P + Z}</em></button>`;
+  }).join('');
+  const top = [...a.probni, ...a.izostanci, ...a.lij].slice(0, 4);
+  const open = openRequests();
+  const reqRow = rs => row('ispricnice', esc(`${fmt(rs[0].datum)} · ${rs[0].razlog}`), esc(`${seesAll() ? userName(rs[0].trener) + ' · ' : ''}${rs.length} ${rs.length === 1 ? 'sportaš' : 'sportaša'}`), badge(rs[0].status));
+  if (seesAll()) {
+    const ch = db.promjene.slice(0, 4);
+    view.innerHTML = `
+      <p class="hi">Dobar dan, ${esc(user.ime.split(' ')[0])}</p>
+      <h1>Pregled kluba</h1>
+      <div class="kpis">
+        <div class="kpi"><div class="num">${nA}</div><span>aktivnih članova</span></div>
+        <div class="kpi"><div class="num">${nP}</div><span>na probnim treninzima</span></div>
+        <button class="kpi alert" data-go="upozorenja"><div class="num">${nAl}</div><span>upozorenja</span></button>
+      </div>
+      <h2>Grupe</h2>
+      <div class="gbars">${bars}</div>
+      <div class="legend"><span style="--c:var(--ink)">Aktivni</span><span style="--c:var(--or)">Probni</span><span style="--c:var(--grey)">Pauza</span></div>
+      ${open.length || openRegs().length ? `<h2>Zahtjevi na čekanju</h2><ul class="list">${openRegs().map(regRow).join('')}${open.map(reqRow).join('')}</ul>` : ''}
+      <h2>Treba pažnju</h2>
+      ${top.length ? `<ul class="list">${top.map(x => row('clan-' + x.c.id.toLowerCase(), esc(x.c.ime + ' ' + x.c.prezime), esc(grupa(x.m.grupa).kratko + ' · ' + x.txt))).join('')}</ul>` : '<p class="empty">Nema otvorenih upozorenja.</p>'}
+      <h2>Zadnje promjene statusa</h2>
+      ${ch.length ? `<ul class="list">${ch.map(p => { const c = clan(p.clan); return row('clan-' + c.id.toLowerCase(), esc(c.ime + ' ' + c.prezime), esc(`${fmt(p.vrijeme.slice(0, 10))} · ${p.stari || 'novo'} → ${p.novi} · ${grupa(p.grupa).kratko}`)); }).join('')}</ul>` : '<p class="empty">Još nema promjena.</p>'}`;
+  } else {
+    const mine = requests().slice(0, 3), myRegs = visibleRegs().slice(-2).reverse();
+    view.innerHTML = `
+      <p class="hi">Dobar dan, ${esc(user.ime.split(' ')[0])}</p>
+      <h1>Moje grupe</h1>
+      <div class="kpis">
+        <div class="kpi"><div class="num">${nA}</div><span>aktivnih članova</span></div>
+        <div class="kpi"><div class="num">${nP}</div><span>na probnim treninzima</span></div>
+        <button class="kpi alert" data-go="upozorenja"><div class="num">${nAl}</div><span>upozorenja</span></button>
+      </div>
+      <h2>Danas</h2>
+      <div class="quick">${gs.map(g => { const t = trainingsOf(g.id).find(t => t.datum === TODAY); return `<button class="btn ${t ? 'ghost' : 'red'}" data-go="trening-${g.id.toLowerCase()}">${t ? `Današnji trening ${esc(g.kratko)} (${presentIn(t.id)})` : `Trening ${esc(g.kratko)}`}</button>`; }).join('')}<button class="btn ghost" data-act="newexcuse">Zatraži ispričnicu</button></div>
+      <h2>Grupe</h2>
+      <div class="gbars">${bars}</div>
+      <div class="legend"><span style="--c:var(--ink)">Aktivni</span><span style="--c:var(--or)">Probni</span><span style="--c:var(--grey)">Pauza</span></div>
+      <h2>Treba pažnju</h2>
+      ${top.length ? `<ul class="list">${top.map(x => row('clan-' + x.c.id.toLowerCase(), esc(x.c.ime + ' ' + x.c.prezime), esc(grupa(x.m.grupa).kratko + ' · ' + x.txt))).join('')}</ul>` : '<p class="empty">Nema otvorenih upozorenja.</p>'}
+      <h2>Moji zahtjevi</h2>
+      ${mine.length || myRegs.length ? `<ul class="list">${myRegs.map(regRow).join('')}${mine.map(reqRow).join('')}</ul>` : '<p class="empty">Još nema zahtjeva.</p>'}`;
+  }
+}
+
+let gFilter = 'aktivni', search = '', tMore = false;
+let gMode = innerWidth >= 720 ? 'tablica' : 'popis', tSort = { k: 'prezime', d: 1 };
+// Stupci tablice za administratora i upravu: [ključ, naslov, vrijednost, vrsta za sortiranje]
+const COLS = [
+  ['prezime', 'Prezime', m => m.c.prezime], ['ime', 'Ime', m => m.c.ime], ['status', 'Status', m => m.status],
+  ['dob', 'Datum rođenja', m => m.c.dob, 'd'], ['oib', 'OIB', m => m.c.oib], ['spol', 'Spol', m => m.c.spol],
+  ['lij', 'Liječnički do', m => m.c.lij, 'd'], ['reg', 'Reg. iskaznica', m => m.c.reg], ['rp', 'RP', m => m.c.rp],
+  ['vel', 'Veličina', m => m.c.vel], ['vis', 'Visina (cm)', m => m.c.vis, 'n'], ['tez', 'Težina (kg)', m => m.c.tez, 'n'],
+  ['skola', 'Škola', m => m.c.skola], ['razred', 'Razred', m => m.c.razred], ['roditelj', 'Roditelj', m => m.c.roditelj],
+  ['tel', 'Telefon', m => m.c.tel], ['email', 'E-mail roditelja', m => m.c.email], ['adresa', 'Adresa', m => m.c.adresa],
+  ['mjesto', 'Mjesto', m => m.c.mjesto], ['zadnji', 'Zadnji dolazak', m => lastPresent(m.c.id), 'd'], ['pct', 'Dolasci 4 tj. (%)', m => memberRate(m.c.id, m.grupa), 'n']
+];
+function tableOf(ms) {
+  if (!ms.length) return '<p class="empty">Nema djece s ovim statusom.</p>';
+  const ci = Math.max(0, COLS.findIndex(c => c[0] === tSort.k)), col = COLS[ci];
+  const rows = ms.map(m => ({ m, v: COLS.map(c => c[2](m) ?? '') }));
+  rows.sort((a, b) => {
+    const x = a.v[ci], y = b.v[ci];
+    if (x === '' || x === null) return y === '' || y === null ? 0 : 1;
+    if (y === '' || y === null) return -1;
+    return (col[3] === 'n' ? x - y : String(x).localeCompare(String(y), 'hr')) * tSort.d;
+  });
+  const show = (c, v) => v === '' || v === null ? '' : c[3] === 'd' ? fmt(v) : v;
+  return `<div class="scroll"><table class="data"><thead><tr>${COLS.map(c => `<th><button data-act="sort" data-k="${c[0]}"${c[0] === tSort.k ? ` aria-sort="${tSort.d > 0 ? 'ascending' : 'descending'}"` : ''}>${c[1]}</button></th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${COLS.map((c, i) => i === 0 ? `<td><a href="#clan-${r.m.c.id.toLowerCase()}">${esc(r.v[i])}</a></td>` : c[0] === 'status' ? `<td>${badge(r.v[i])}</td>` : `<td>${esc(show(c, r.v[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="muted" style="font-size:14px">${ms.length} u prikazu · klik na naslov stupca sortira, drugi klik obrće redoslijed · klik na prezime otvara karticu</p>`;
+}
+function vGroups() {
+  const gs = myGroups();
+  const q = search.trim().toLowerCase();
+  const hits = q ? db.clanstva.filter(m => gs.some(g => g.id === m.grupa)).map(m => ({ m, c: clan(m.clan) })).filter(x => (x.c.ime + ' ' + x.c.prezime).toLowerCase().includes(q)) : [];
+  view.innerHTML = `
+    <h1>${seesAll() ? 'Grupe' : 'Moje grupe'}</h1>
+    <div class="search"><label for="trazi">Traži dijete</label><input id="trazi" type="search" placeholder="Ime ili prezime" value="${esc(search)}" autocomplete="off"></div>
+    <div id="hits">${q ? (hits.length ? `<ul class="list">${hits.map(x => row('clan-' + x.c.id.toLowerCase(), esc(x.c.ime + ' ' + x.c.prezime), esc(grupa(x.m.grupa).naziv), badge(x.m.status))).join('')}</ul>` : '<p class="empty">Nema rezultata.</p>') : ''}</div>
+    <ul class="list" style="margin-top:14px">${gs.map(g => {
+      const n = db.clanstva.filter(m => m.grupa === g.id && ['Aktivan', 'Probni'].includes(m.status)).length;
+      const r = rate(g.id);
+      return row('grupa-' + g.id.toLowerCase(), esc(g.naziv), esc([coachOf(g), g.termini].filter(Boolean).join(' · ')), `<span class="muted" style="text-align:right;font-size:14px"><b class="num" style="font-size:24px;color:var(--ink)">${n}</b><br>${r === null ? '' : r + '% dolazaka'}</span>`);
+    }).join('')}</ul>
+    <p class="muted" style="font-size:14px">Postotak dolazaka odnosi se na zadnja 4 tjedna.</p>`;
+}
+
+function vGroup(gid) {
+  const g = grupa(gid);
+  if (!g || !myGroups().includes(g)) return vNotFound();
+  const ms = membersOf(gid);
+  const F = { aktivni: m => ['Aktivan', 'Probni'].includes(m.status), probni: m => m.status === 'Probni', pauza: m => m.status === 'Pauza', ispisani: m => ['Ispisan', 'Nije nastavio'].includes(m.status), bez: m => !m.status, svi: () => true };
+  const L = { aktivni: 'Aktivni i probni', probni: 'Probni', pauza: 'Pauza', ispisani: 'Ispisani', bez: 'Bez statusa', svi: 'Svi' };
+  if (!ms.some(F.bez)) { delete F.bez; if (gFilter === 'bez') gFilter = 'aktivni'; }
+  const shown = ms.filter(F[gFilter]);
+  const ts = trainingsOf(gid);
+  const r = rate(gid);
+  view.innerHTML = `
+    ${back(seesAll() ? 'grupe' : 'pocetna', seesAll() ? 'Grupe' : 'Početna')}
+    <h1>${esc(g.naziv)}</h1>
+    <p class="meta">${esc([coachOf(g), g.termini].filter(Boolean).join(' · '))}${r === null ? '' : ` · ${r}% dolazaka u 4 tjedna`}</p>
+    ${ms.some(m => !m.status) ? `<div class="banner"><span><b>${ms.filter(m => !m.status).length} djece bez statusa</b><br><span class="muted" style="font-size:14px">U starom Excelu bili su ispod popisa. Otvorite karticu i odaberite status.</span></span><button class="btn sm" data-act="filter" data-f="bez">Prikaži</button></div>` : ''}
+    ${canCoach(gid) ? `<div class="btns"><button class="btn red" data-go="trening-${gid.toLowerCase()}">${ts[0]?.datum === TODAY ? 'Današnji trening' : 'Novi trening'}</button><button class="btn ghost" data-act="trial" data-g="${gid}">Dodaj probno dijete</button></div>` : ''}
+    ${seesAll() ? `<div class="seg" role="group" aria-label="Način prikaza"><button data-act="mode" data-m="popis" aria-pressed="${gMode === 'popis'}">Popis</button><button data-act="mode" data-m="tablica" aria-pressed="${gMode === 'tablica'}">Tablica</button></div>` : ''}
+    <div class="chips" role="group" aria-label="Filtar statusa">${Object.keys(F).map(k => `<button class="pill" data-act="filter" data-f="${k}" aria-pressed="${k === gFilter}">${L[k]} (${ms.filter(F[k]).length})</button>`).join('')}</div>
+    ${seesAll() && gMode === 'tablica' ? tableOf(shown) : shown.length ? `<ul class="list">${shown.map(m => {
+      const c = m.c, lp = lastPresent(c.id);
+      const warn = [];
+      if (['Aktivan', 'Pauza'].includes(m.status)) { if (!c.lij) warn.push('nema liječničkog'); else if (diff(TODAY, c.lij) < 0) warn.push('liječnički istekao'); else if (diff(TODAY, c.lij) <= 30) warn.push('liječnički ističe'); }
+      if (missing(m)) warn.push('2+ tjedna bez dolaska');
+      const sub = m.status === 'Probni' ? `${trialTxt(trialCount(c.id, gid))}` : `${c.dob ? age(c.dob) + ' god. · ' : ''}zadnji dolazak ${lp ? fmtDay(lp) : '—'}`;
+      return row('clan-' + c.id.toLowerCase(), esc(c.ime + ' ' + c.prezime), esc(sub) + (warn.length ? ` · <span class="flag">${esc(warn.join(', '))}</span>` : ''), badge(m.status));
+    }).join('')}</ul>` : '<p class="empty">Nema djece s ovim statusom.</p>'}
+    <h2>Treninzi</h2>
+    ${ts.length ? `<ul class="list">${ts.slice(0, tMore ? 200 : 10).map(t => row('trening-' + t.id.toLowerCase(), esc(fmtDay(t.datum)), esc(`${presentIn(t.id)} od ${countedIn(t.id)} prisutno`))).join('')}</ul>${ts.length > 10 && !tMore ? '<div class="btns"><button class="btn ghost" data-act="moretr">Prikaži sve treninge</button></div>' : ''}` : '<p class="empty">Još nema treninga.</p>'}`;
+}
+
+function vMember(cid) {
+  const c = clan(cid);
+  const ms = c ? db.clanstva.filter(m => m.clan === cid && myGroups().some(g => g.id === m.grupa)) : [];
+  if (!c || !ms.length) return vNotFound();
+  const f = fee(cid);
+  const mine = historyOf(cid), last = mine.slice(0, 12).reverse();
+  const pct = pctOf(mine.filter(d => d.t.datum >= FROM4));
+  const lijTxt = !c.lij ? '<span class="flag">Nije upisan</span>' : diff(TODAY, c.lij) < 0 ? `<span class="flag">${fmt(c.lij)} (istekao)</span>` : diff(TODAY, c.lij) <= 30 ? `<span class="flag">${fmt(c.lij)} (uskoro ističe)</span>` : esc(fmt(c.lij));
+  const fl = (k, v, raw) => `<div><dt>${k}</dt><dd>${raw ? v : esc(v || '—')}</dd></div>`;
+  const hist = db.promjene.filter(p => p.clan === cid);
+  const exc = visibleExcuses().filter(r => r.clan === cid).sort((a, b) => b.datum.localeCompare(a.datum));
+  view.innerHTML = `
+    ${back('grupa-' + ms[0].grupa.toLowerCase(), grupa(ms[0].grupa).kratko)}
+    <h1>${esc(c.ime)} ${esc(c.prezime)}</h1>
+    <p class="meta">${c.dob ? `${esc(age(c.dob))} god. · datum rođenja ${esc(fmt(c.dob))}` : 'Datum rođenja nije upisan'}</p>
+    ${canEdit(ms[0].grupa) ? `<div class="btns" style="margin-top:10px"><button class="btn ghost sm" data-go="uredi-${cid.toLowerCase()}">Uredi podatke</button></div>` : ''}
+    ${ms.filter(m => m.status === 'Probni').map(m => { const r = pendingReg(cid); return r
+      ? `<div class="banner"><span><b>Zahtjev za registraciju poslan</b><br><span class="muted" style="font-size:14px">${esc(fmt(r.poslano.slice(0, 10)))} · čeka upis u Som Sport</span></span></div>`
+      : !canCoach(m.grupa) ? '' : `<div class="banner"><span><b>${trialTxt(trialCount(cid, m.grupa))}</b><br><span class="muted" style="font-size:14px">Kad dijete nastavlja trenirati, ispunite zahtjev za registraciju.</span></span><button class="btn red sm" data-go="registracija-${cid.toLowerCase()}">Ispuni registraciju</button></div>`; }).join('')}
+    <div class="sec" style="margin-top:14px">${ms.map(m => `<div class="memb"><span><b>${esc(grupa(m.grupa).naziv)}</b><br><span class="muted" style="font-size:14px">${m.od ? `od ${esc(fmt(m.od))}` : 'datum početka nije upisan'}${m.status === 'Probni' ? ` · ${trialTxt(trialCount(cid, m.grupa))}` : ''}</span></span><span style="display:flex;gap:10px;align-items:center">${badge(m.status)}${canCoach(m.grupa) ? `<button class="btn ghost sm" data-act="status" data-c="${cid}" data-g="${m.grupa}">Promijeni</button>` : ''}</span></div>`).join('')}</div>
+    <div class="sec"><h2>Dolasci</h2>
+      <p class="muted" style="margin:0">${pct === null ? 'Nema treninga u zadnja 4 tjedna.' : `${pct}% u zadnja 4 tjedna · zadnjih ${last.length} treninga:`}</p>
+      <div class="dots">${last.map(d => `<i class="${d.p ? 'y' : ''}" title="${esc(fmtDay(d.t.datum))}: ${d.p ? 'prisutan' : 'odsutan'}"></i>`).join('')}</div></div>
+    <div class="sec"><h2>Roditelj</h2><dl class="fields">${fl('Ime', c.roditelj)}${fl('Telefon', c.tel ? `<a href="tel:${esc(c.tel.replace(/\s/g, ''))}">${esc(c.tel)}</a>` : '—', true)}${fl('Email', c.email)}${c.k2ime || c.k2tel ? fl('Drugi kontakt', [c.k2ime, c.k2tel, c.k2email].filter(Boolean).join(' · ')) : ''}</dl></div>
+    <div class="sec"><h2>Zdravlje</h2><dl class="fields">${fl('Liječnički vrijedi do', lijTxt, true)}${fl('Visina', c.vis ? c.vis + ' cm' : '')}${fl('Težina', c.tez ? c.tez + ' kg' : '')}${fl('Veličina dresa', c.vel)}</dl></div>
+    <div class="sec"><h2>Osobni podaci</h2><dl class="fields">${fl('OIB', c.oib)}${fl('Spol', c.spol)}${fl('Mjesto rođenja', [c.gradRod, c.drzavaRod].filter(Boolean).join(', '))}${fl('Adresa prebivališta', [c.adresa, c.mjesto, c.drzava].filter(Boolean).join(', '))}</dl></div>
+    <div class="sec"><h2>Škola i klub</h2><dl class="fields">${fl('Škola', c.skola)}${fl('Razred', c.razred)}${fl('Registracijska iskaznica', c.reg)}${fl(`RP obrazac ${db.postavke.sezona}`, c.rp)}${fl('Privola roditelja', c.privola)}${c.nap ? fl('Napomena', c.nap) : ''}</dl></div>
+    ${exc.length ? `<div class="sec"><h2>Ispričnice</h2><ul class="list">${exc.map(r => row('ispricnice', esc(`${fmt(r.datum)} · ${r.razlog}`), esc(`zatražio ${userName(r.trener)}`), badge(r.status))).join('')}</ul></div>` : ''}
+    ${canSeeFees() ? `<div class="sec"><h2>Članarina</h2><dl class="fields">${fl('Mjesečno', f.iznos === '' ? 'Nije određeno' : f.iznos + ' €')}${fl('Dijete u obitelji', f.red ? f.red + '.' : 'Provjeriti u tablici')}${fl('Izuzeće', f.izuzece)}</dl><p class="muted" style="font-size:14px">Vide samo administratori i uprava.</p></div>` : ''}
+    <div class="sec"><h2>Povijest statusa</h2>${hist.length ? `<ul class="list">${hist.map(p => `<li class="row" style="min-height:0"><span class="t"><b>${esc(p.stari || 'novo')} → ${esc(p.novi)}</b><small>${esc(fmt(p.vrijeme.slice(0, 10)))} · ${esc(userName(p.tko))}${p.nap ? ' · ' + esc(p.nap) : ''}</small></span></li>`).join('')}</ul>` : '<p class="empty">Bez promjena od uvoza podataka.</p>'}</div>`;
+}
+
+let tmp = null; // stanje otvorenog treninga
+const K_SKICA = 'kkr_trening';
+const skica = () => { if (tmp) { tmp.dirty = true; mem.set(K_SKICA, { key: tmp.key, datum: tmp.datum, p: tmp.p, dan: TODAY, tko: user.email }); } };
+function vTraining(key) {
+  let t, g;
+  if (key.startsWith('g')) {
+    g = grupa(key.toUpperCase());
+    t = trainingsOf(g?.id).find(x => x.datum === TODAY) || { id: '', datum: TODAY, grupa: g?.id, trener: user.email };
+  } else { t = index().tren.get(key.toUpperCase()); g = t && grupa(t.grupa); }
+  if (!g || !myGroups().includes(g)) return vNotFound();
+  const mogu = canCoach(g.id);
+  const ms = membersOf(g.id).filter(m => ['Aktivan', 'Probni'].includes(m.status) || (t.id && attendance(t.id).some(d => d.c === m.clan)));
+  if (!tmp || tmp.key !== key) {
+    const pres = new Map(t.id ? attendance(t.id).map(d => [d.c, d.p]) : []);
+    tmp = { key, datum: t.datum, p: Object.fromEntries(ms.map(m => [m.clan, pres.get(m.clan) ?? false])) };
+    const sk = mem.get(K_SKICA); // nespremljeno označavanje, npr. ako je mobitel zatvorio aplikaciju
+    if (mogu && sk?.key === key && sk.dan === TODAY && sk.tko === user.email) { tmp.datum = sk.datum; tmp.p = { ...tmp.p, ...Object.fromEntries(Object.entries(sk.p).filter(([c]) => c in tmp.p)) }; tmp.vraceno = true; }
+  }
+  const n = Object.values(tmp.p).filter(Boolean).length;
+  view.innerHTML = `
+    ${back('grupa-' + g.id.toLowerCase(), g.kratko)}
+    <h1>${t.id ? 'Trening' : 'Novi trening'}</h1>
+    <p class="meta">${esc(g.naziv)}</p>
+    ${tmp.vraceno ? '<div class="banner"><span>Vraćeno je vaše zadnje označavanje koje nije bilo spremljeno.</span></div>' : ''}
+    <label for="trening-datum">Datum</label><input id="trening-datum" type="date" value="${esc(tmp.datum)}" max="${TODAY}"${mogu ? '' : ' disabled'}>
+    ${mogu ? `<div class="btns" style="margin-top:12px"><button class="btn ghost" data-act="allin">Svi prisutni</button><button class="btn ghost" data-act="allout">Poništi</button><button class="btn ghost" data-act="trial" data-g="${g.id}" data-from="trening">Dodaj probno dijete</button></div>` : ''}
+    <div style="margin-top:8px">${ms.map(m => `<button class="att" data-act="toggle" data-c="${m.clan}" aria-pressed="${!!tmp.p[m.clan]}"${mogu ? '' : ' disabled'}><span class="tick" aria-hidden="true"></span><span class="t"><b>${esc(m.c.ime)} ${esc(m.c.prezime)}</b>${m.status === 'Probni' ? `<small>Probni · ${trialCount(m.clan, g.id)}. od ${db.postavke.probni}</small>` : ''}</span></button>`).join('')}</div>
+    <div class="bar-save"><span class="num" id="cnt">${n} / ${ms.length}</span>${mogu ? `<button class="btn red" data-act="savetr" data-t="${esc(t.id)}" data-g="${g.id}">Spremi dolaske</button>` : ''}</div>`;
+}
+
+let eFilter = 'otvoreno';
+function excusesHtml() {
+  const all = requests();
+  const F = { otvoreno: rs => rs[0].status === 'Zatraženo', obradjeno: rs => rs[0].status !== 'Zatraženo', sve: () => true };
+  const L = { otvoreno: 'Na čekanju', obradjeno: 'Obrađene', sve: 'Sve' };
+  const shown = all.filter(F[eFilter]);
+  const card = rs => {
+    const r0 = rs[0], gs = [...new Set(rs.map(r => grupa(r.grupa).kratko))].join(', ');
+    return `<div class="req">
+      <div class="req-h"><span><b>${esc(fmtDay(r0.datum))} ${esc(String(parse(r0.datum).getFullYear()))}.</b><span class="muted">${esc(r0.razlog)}</span></span>${badge(r0.status)}</div>
+      <p class="muted" style="margin:6px 0 0;font-size:14px">${esc(`${userName(r0.trener)} · ${gs} · poslano ${fmt(r0.poslano.slice(0, 10))}`)}${r0.obradio ? esc(` · ${r0.status.toLowerCase()} ${fmt(r0.obradjeno.slice(0, 10))}`) : ''}</p>
+      ${(() => { const li = rs.map(r => { const c = clan(r.clan); return `<li><a href="#clan-${c.id.toLowerCase()}">${esc(c.ime)} ${esc(c.prezime)}</a> <span class="muted">${esc(c.razred || '')}</span></li>`; }).join(''); return rs.length > 6 ? `<p style="margin:8px 0 0">${esc(rs.slice(0, 4).map(r => clan(r.clan).ime + ' ' + clan(r.clan).prezime).join(', '))} i još ${rs.length - 4}</p><details><summary>Svi sportaši (${rs.length})</summary><ul>${li}</ul></details>` : `<ul>${li}</ul>`; })()}
+      ${isAdmin() ? `<details><summary>Tekst ispričnice (${rs.length})</summary>${rs.map(r => `<div class="letter" id="txt-${r.id}">${esc(letter(r))}</div><button class="btn ghost sm" data-act="copy" data-i="${r.id}">Kopiraj tekst</button>`).join('')}</details>
+      ${r0.status === 'Zatraženo' ? `<div class="btns"><button class="btn red" data-act="resolve" data-z="${r0.zahtjev}" data-s="Izdano">Označi kao izdano</button><button class="btn ghost" data-act="resolve" data-z="${r0.zahtjev}" data-s="Odbijeno">Odbij</button></div>` : ''}` : ''}
+    </div>`;
+  };
+  return `<p class="meta">${seesAll() ? 'Zahtjevi trenera za opravdanje izostanka s nastave.' : 'Zatražite ispričnicu za školu; administrator je izdaje i dobivate obavijest.'}</p>
+    ${user.uloga === 'Trener' ? `<div class="btns"><button class="btn red" data-act="newexcuse">Zatraži ispričnicu</button></div>` : ''}
+    <div class="chips" role="group" aria-label="Filtar ispričnica">${Object.keys(F).map(k => `<button class="pill" data-act="efilter" data-f="${k}" aria-pressed="${k === eFilter}">${L[k]} (${all.filter(F[k]).length})</button>`).join('')}</div>
+    ${shown.length ? shown.map(card).join('') : '<p class="empty">Nema zahtjeva.</p>'}`;
+}
+
+// Polja redom kao u Som Sport obrascu za registraciju: [ključ, naziv, obavezno, vrsta]
+const F_REG = [
+  ['ime', 'Ime', 1], ['prezime', 'Prezime', 1], ['rodjeno', 'Rođeno prezime'], ['oib', 'OIB', 1, 'oib'],
+  ['adresa', 'Adresa prebivališta', 1], ['mjesto', 'Mjesto', 1], ['drzava', 'Država', 1], ['gradRod', 'Grad rođenja'],
+  ['drzavaRod', 'Država rođenja'], ['dob', 'Datum rođenja', 1, 'date'], ['spol', 'Spol', 1, 'spol'], ['skola', 'Škola'], ['razred', 'Razred'],
+  ['roditelj', 'Roditelj (ime i prezime)', 1], ['tel', 'Telefon roditelja', 1, 'tel'], ['email', 'E-mail roditelja', 0, 'email'],
+  ['k2ime', 'Drugi kontakt (ime)'], ['k2tel', 'Drugi kontakt (telefon)', 0, 'tel'], ['k2email', 'Drugi kontakt (e-mail)', 0, 'email']
+];
+const F_EXTRA = [['lij', 'Liječnički vrijedi do', 0, 'date'], ['vis', 'Visina (cm)', 0, 'num'], ['tez', 'Težina (kg)', 0, 'num'], ['vel', 'Veličina dresa'],
+  ['reg', 'Registracijska iskaznica'], ['rp', 'RP obrazac', 0, 'dane'], ['privola', 'Privola roditelja', 0, 'dane'], ['nap', 'Napomena', 0, 'area']];
+function input([k, l, req, t], c, useReq = true) {
+  const v = c[k] ?? '', id = 'f-' + k, rq = req && useReq;
+  const lab = `<label for="${id}">${l}${rq ? ' <span class="req-mark">*</span>' : ''}</label>`;
+  const sel = opts => `<div>${lab}<select id="${id}"${rq ? ' required' : ''}><option value=""></option>${opts.map(([o, n]) => `<option value="${o}"${o === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`;
+  if (t === 'spol') return sel([['M', 'Muško'], ['Ž', 'Žensko']]);
+  if (t === 'dane') return sel([['DA', 'DA'], ['NE', 'NE']]);
+  if (t === 'area') return `<div class="full">${lab}<textarea id="${id}">${esc(v)}</textarea></div>`;
+  const type = { date: 'date', tel: 'tel', email: 'email', num: 'number' }[t] || 'text';
+  return `<div>${lab}<input id="${id}" type="${type}" value="${esc(v)}"${rq ? ' required' : ''}${t === 'oib' ? ' inputmode="numeric" maxlength="11" pattern="\\d{11}" title="11 znamenki"' : ''}${k === 'dob' ? ` max="${TODAY}"` : ''} autocomplete="off"></div>`;
+}
+const readNum = f => { for (const k of ['vis', 'tez']) if (k in f) f[k] = f[k] === '' ? '' : +f[k]; return f; };
+const changed = (f, c) => Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== (c[k] ?? ''))); // šalje se samo ono što je promijenjeno
+const readForm = fs => Object.fromEntries(fs.map(([k]) => [k, ($('#f-' + k)?.value ?? '').trim()]));
+let oibWarned = '';
+const oibCheck = o => { if (!o || oibOk(o) || oibWarned === o) return true; oibWarned = o; toast('OIB ne prolazi provjeru kontrolne znamenke. Provjerite ga ili pritisnite spremanje još jednom.'); return false; };
+
+function vRegForm(cid) {
+  const c = clan(cid), m = c && db.clanstva.find(x => x.clan === cid && myGroups().some(g => g.id === x.grupa));
+  if (!c || !m || !canCoach(m.grupa) || m.status !== 'Probni' || pendingReg(cid)) return vNotFound();
+  view.innerHTML = `${back('clan-' + cid.toLowerCase(), c.ime + ' ' + c.prezime)}
+    <h1>Zahtjev za registraciju</h1>
+    <p class="meta">Ista polja kao u Som Sport obrascu. Administratori dobivaju obavijest i dijete upisuju u Som Sport.</p>
+    <form id="f-reg"><div class="form">${F_REG.map(f => input(f, c)).join('')}
+      <div class="full"><span class="lbl">Trening grupa</span><p style="margin:0;font-weight:600">${esc(grupa(m.grupa).naziv)}</p></div></div>
+      <label class="chk"><input type="checkbox" id="f-privola" required${c.privola === 'DA' ? ' checked' : ''}> Roditelj je dao privolu za obradu osobnih podataka djeteta <span class="req-mark">*</span></label>
+      <p class="muted" style="font-size:14px"><span class="req-mark">*</span> obavezna polja</p>
+      <div class="bar-save"><span class="muted" style="flex:1;font-size:14px">${esc(grupa(m.grupa).kratko)} · ${trialTxt(trialCount(cid, m.grupa))}</span><button class="btn red" type="submit">Pošalji zahtjev</button></div></form>`;
+  onSubmit('#f-reg', async () => {
+    const f = readForm(F_REG);
+    if (!oibCheck(f.oib)) return;
+    await api.register(cid, m.grupa, changed(f, c));
+    toast('Zahtjev poslan. Administratori dobivaju email' + PREGLED + '.'); go('clan-' + cid.toLowerCase());
+  });
+}
+
+function vEdit(cid) {
+  const c = clan(cid), m = c && db.clanstva.find(x => x.clan === cid && myGroups().some(g => g.id === x.grupa));
+  if (!c || !m || !canEdit(m.grupa)) return vNotFound();
+  const fs = user.uloga === 'Uprava' ? F_EXTRA : [...F_REG, ...F_EXTRA];
+  view.innerHTML = `${back('clan-' + cid.toLowerCase(), c.ime + ' ' + c.prezime)}
+    <h1>Uredi podatke</h1>
+    <p class="meta">Promjene vide svi koji imaju pristup ovom djetetu. Status se mijenja na kartici djeteta.</p>
+    <form id="f-edit"><div class="form">${fs.map(f => input(f, c, ['ime', 'prezime'].includes(f[0]))).join('')}</div>
+      <div class="bar-save"><span class="muted" style="flex:1;font-size:14px"><span class="req-mark">*</span> obavezna polja</span><button type="button" class="btn ghost" data-go="clan-${cid.toLowerCase()}">Odustani</button><button class="btn red" type="submit">Spremi</button></div></form>`;
+  onSubmit('#f-edit', async () => {
+    const f = changed(readNum(readForm(fs)), c);
+    if (!oibCheck(f.oib)) return;
+    if (Object.keys(f).length) await api.updateMember(cid, f);
+    toast('Podaci spremljeni.'); go('clan-' + cid.toLowerCase());
+  });
+}
+
+const somFields = (c, g) => [['Ime', c.ime], ['Prezime', c.prezime], ['Rođeno prezime', c.rodjeno], ['OIB', c.oib], ['Adresa prebivališta', c.adresa],
+  ['Mjesto', c.mjesto], ['Država', c.drzava], ['Grad rođenja', c.gradRod], ['Država rođenja', c.drzavaRod], ['Datum rođenja', c.dob ? fmt(c.dob) : ''],
+  ['Spol', c.spol === 'M' ? 'Muško' : c.spol === 'Ž' ? 'Žensko' : ''], ['Škola', c.skola], ['Broj telefona', c.tel], ['E-mail', c.email], ['Trening grupa', g.naziv],
+  ['Kontakt 1', [c.roditelj, c.email, c.tel].filter(Boolean).join(' · ')], ['Kontakt 2', [c.k2ime, c.k2email, c.k2tel].filter(Boolean).join(' · ')]];
+let rKind = 'registracije', rFilter = 'otvoreno';
+function regsHtml() {
+  const all = visibleRegs().slice().sort((a, b) => b.poslano.localeCompare(a.poslano));
+  const F = { otvoreno: r => r.status === 'Poslano', obradjeno: r => r.status !== 'Poslano', sve: () => true };
+  const L = { otvoreno: 'Čeka upis', obradjeno: 'Upisano', sve: 'Sve' };
+  const shown = all.filter(F[rFilter]);
+  const card = r => {
+    const c = clan(r.clan), g = grupa(r.grupa);
+    return `<div class="req">
+      <div class="req-h"><span><b>${esc(c.ime)} ${esc(c.prezime)}</b><span class="muted">${esc(g.naziv)}</span></span>${badge(r.status)}</div>
+      <p class="muted" style="margin:6px 0 0;font-size:14px">${esc(`${userName(r.trener)} · poslano ${fmt(r.poslano.slice(0, 10))}`)}${r.obradio ? esc(` · upisano u Som Sport ${fmt(r.obradjeno.slice(0, 10))}`) : ''}</p>
+      ${isAdmin() ? `<details${r.status === 'Poslano' ? ' open' : ''}><summary>Podaci za Som Sport</summary>${somFields(c, g).map(([l, v], i) => `<div class="kv"><span>${l}</span><b>${esc(v || '—')}</b>${v ? `<button data-act="copyv" data-r="${r.id}" data-i="${i}">Kopiraj</button>` : '<i></i>'}</div>`).join('')}</details>
+      ${r.status === 'Poslano' ? `<div class="btns"><button class="btn red" data-act="regdone" data-r="${r.id}">Označi kao upisano u Som Sport</button></div>` : ''}`
+      : `<p style="margin:8px 0 0"><a href="#clan-${c.id.toLowerCase()}" style="color:var(--ink);font-weight:600">Otvori karticu djeteta</a></p>`}
+    </div>`;
+  };
+  return `<p class="meta">${seesAll() ? 'Treneri ispunjavaju zahtjev kad probno dijete nastavlja trenirati. Nakon upisa u Som Sport označite zahtjev, a dijete postaje aktivni član.' : 'Zahtjev ispunjavate na kartici probnog djeteta, gumbom Ispuni registraciju.'}</p>
+    <div class="chips" role="group" aria-label="Filtar registracija">${Object.keys(F).map(k => `<button class="pill" data-act="rfilter" data-f="${k}" aria-pressed="${k === rFilter}">${L[k]} (${all.filter(F[k]).length})</button>`).join('')}</div>
+    ${shown.length ? shown.map(card).join('') : '<p class="empty">Nema zahtjeva.</p>'}`;
+}
+function vRequests() {
+  const nR = openRegs().length, nE = openRequests().length;
+  view.innerHTML = `<h1>Zahtjevi</h1>
+    <div class="seg" role="group" aria-label="Vrsta zahtjeva"><button data-go="registracije" aria-pressed="${rKind === 'registracije'}">Registracije${nR ? ` (${nR})` : ''}</button><button data-go="ispricnice" aria-pressed="${rKind === 'ispricnice'}">Ispričnice${nE ? ` (${nE})` : ''}</button></div>
+    ${rKind === 'registracije' ? regsHtml() : excusesHtml()}`;
+}
+
+function vAlerts() {
+  const a = alerts();
+  const sec = (title, arr, hint) => `<h2>${title} <span class="muted" style="font-size:20px">${arr.length}</span></h2>${hint ? `<p class="muted" style="margin:-4px 0 8px;font-size:14px">${hint}</p>` : ''}${arr.length ? `<ul class="list">${arr.map(x => row('clan-' + x.c.id.toLowerCase(), esc(x.c.ime + ' ' + x.c.prezime), esc(grupa(x.m.grupa).kratko + ' · ' + x.txt))).join('')}</ul>` : '<p class="empty">Ništa za sada.</p>'}`;
+  view.innerHTML = `<h1>Upozorenja</h1>
+    ${sec('Probni treninzi gotovi', a.probni, `Dijete je bilo na ${db.postavke.probni} ili više probnih treninga.`)}
+    ${sec('Dva tjedna bez dolaska', a.izostanci, 'Aktivni članovi koji nisu bili na treningu više od 14 dana. Provjeriti s roditeljem prije slanja članarine.')}
+    ${sec('Liječnički pregledi', a.lij, 'Istekli, bez datuma ili ističu u sljedećih 30 dana.')}`;
+}
+
+function vMore() {
+  view.innerHTML = `<h1>Više</h1>
+    <ul class="list" style="margin-top:16px">
+      ${isAdmin() ? row('korisnici', 'Korisnici i uloge', `${db.korisnici.length} ${db.korisnici.length === 1 ? 'korisnik' : 'korisnika'}`) : ''}
+      ${seesAll() ? row('promjene', 'Dnevnik promjena statusa', `${db.promjene.length} zapisa`) : ''}
+      ${seesAll() ? row('postavke', 'Pravila kluba', 'Članarina i probno razdoblje') : ''}
+    </ul>
+    <div class="note"><b>${esc(user.ime)}</b><br>${esc(user.uloga)} · ${esc(user.email)}${LIVE ? '<div class="btns"><button class="btn ghost" data-act="refresh">Osvježi podatke</button><button class="btn ghost" data-act="logout">Odjavi se</button></div>' : ''}</div>
+    ${isAdmin() ? `<div class="note"><b>Datoteka za Som Sport</b><br>Izvoz aktivnih članova u Som Sportov predložak za uvoz stiže u petoj fazi.<div class="btns"><button class="btn ghost" disabled>Pripremi datoteku</button></div></div>` : ''}
+    ${LIVE ? '' : `<div class="note"><b>Prikaži kao drugi korisnik</b><br>Samo u pregledu: u pravoj aplikaciji korisnika određuje Google prijava.<div class="btns"><button class="btn" data-act="switch">Promijeni korisnika</button></div></div>
+    <div class="note">Ovo je pregled s izmišljenim podacima. Promjene vrijede samo dok je stranica otvorena i nigdje se ne šalju.</div>`}`;
+}
+
+function vUsers() {
+  if (!isAdmin()) return vNotFound();
+  const gs = new Map(db.grupe.map(g => [g.id, g.kratko]));
+  view.innerHTML = `${back('vise', 'Više')}<h1>Korisnici i uloge</h1>
+    <div class="btns"><button class="btn red" data-act="adduser">Dodaj korisnika</button></div>
+    <ul class="list" style="margin-top:16px">${db.korisnici.map(u => `<li><button class="row" data-act="edituser" data-e="${esc(u.email)}"><span class="av" aria-hidden="true">${esc(initials(u.ime))}</span><span class="t"><b>${esc(u.ime)}</b><small>${esc(u.email)}${u.grupe.length ? ' · ' + esc(u.grupe.map(x => gs.get(x) || x).join(', ')) : ''}</small></span><span class="badge ${!u.aktivan ? 'st-Ispisan' : u.uloga === 'Administrator' ? 'st-Aktivan' : u.uloga === 'Trener' ? 'st-Zatraženo' : 'st-Pauza'}">${esc(u.aktivan ? u.uloga : 'Bez pristupa')}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>
+    <p class="muted" style="font-size:14px">Korisnik se prijavljuje Google računom s ovog popisa. Promjena vrijedi odmah.</p>`;
+}
+
+function vLog() {
+  if (!seesAll()) return vNotFound();
+  view.innerHTML = `${back('vise', 'Više')}<h1>Dnevnik promjena</h1>
+    <ul class="list" style="margin-top:16px">${db.promjene.map(p => { const c = clan(p.clan); return row('clan-' + c.id.toLowerCase(), esc(`${c.ime} ${c.prezime}: ${p.stari || 'novo'} → ${p.novi}`), esc(`${fmt(p.vrijeme.slice(0, 10))} ${p.vrijeme.slice(11)} · ${grupa(p.grupa).kratko} · ${userName(p.tko)}${p.nap ? ' · ' + p.nap : ''}`)); }).join('')}</ul>`;
+}
+
+function vRules() {
+  if (!seesAll()) return vNotFound();
+  const p = db.postavke;
+  view.innerHTML = `${back('vise', 'Više')}<h1>Pravila kluba</h1>
+    <dl class="fields" style="margin-top:16px">
+      <div><dt>Prvo dijete</dt><dd>${p.prvo} € mjesečno</dd></div><div><dt>Drugo dijete</dt><dd>${p.drugo} € mjesečno</dd></div>
+      <div><dt>Treće i svako sljedeće</dt><dd>${p.trece} €</dd></div><div><dt>Besplatno iznad udaljenosti</dt><dd>${p.km} km</dd></div>
+      <div><dt>Probno razdoblje</dt><dd>${p.probni} treninga</dd></div><div><dt>Socijalni slučajevi</dt><dd>Po dogovoru s klubom</dd></div>
+    </dl>`;
+}
+
+function vNotFound() { view.innerHTML = `<h1>Nema pristupa</h1><p class="meta">Ovaj prikaz ne postoji ili ga vaša uloga ne vidi.</p><div class="btns"><button class="btn" data-go="pocetna">Na početnu</button></div>`; }
+
+
+/* ---------- Usmjeravanje ---------- */
+function render() {
+  if (!db) return;
+  const h = (location.hash.slice(1) || 'pocetna').toLowerCase();
+  const tab = h.startsWith('grup') || h.startsWith('clan') || h.startsWith('trening') || h.startsWith('registracija-') || h.startsWith('uredi-') ? 'grupe' : ['zahtjevi', 'ispricnice', 'registracije'].includes(h) ? 'zahtjevi' : h === 'upozorenja' ? 'upozorenja' : ['vise', 'korisnici', 'promjene', 'postavke'].includes(h) ? 'vise' : 'pocetna';
+  document.querySelectorAll('.tab').forEach(b => b.removeAttribute('aria-current'));
+  $(`#tab-${tab}`).setAttribute('aria-current', 'page');
+  if (!h.startsWith('trening')) tmp = null;
+  if (!h.startsWith('grupa-')) tMore = false;
+  if (h === 'pocetna') vHome();
+  else if (h === 'grupe') vGroups();
+  else if (h.startsWith('grupa-')) vGroup(h.slice(6).toUpperCase());
+  else if (h.startsWith('clan-')) vMember(h.slice(5).toUpperCase());
+  else if (h.startsWith('trening-')) vTraining(h.slice(8));
+  else if (['zahtjevi', 'ispricnice', 'registracije'].includes(h)) { if (h !== 'zahtjevi') rKind = h; vRequests(); }
+  else if (h.startsWith('registracija-')) vRegForm(h.slice(13).toUpperCase());
+  else if (h.startsWith('uredi-')) vEdit(h.slice(6).toUpperCase());
+  else if (h === 'upozorenja') vAlerts();
+  else if (h === 'vise') vMore();
+  else if (h === 'korisnici') vUsers();
+  else if (h === 'promjene') vLog();
+  else if (h === 'postavke') vRules();
+  else vNotFound();
+  const n = alertCount(), dot = $('#alert-dot');
+  dot.hidden = !n; dot.textContent = n;
+  view.classList.toggle('wide', h.startsWith('grupa-') && seesAll() && gMode === 'tablica');
+  const o = seesAll() ? openRequests().length + openRegs().length : 0, idot = $('#isp-dot');
+  idot.hidden = !o; idot.textContent = o;
+}
+const go = to => { if (tmp && !to.startsWith('trening')) tmp = null; if (location.hash.slice(1) === to) render(); else location.hash = to; $('#main').scrollTop = 0; };
+
+/* ---------- Dijalozi ---------- */
+const bg = $('#sheet-bg'), sheet = $('#sheet');
+const openSheet = html => { sheet.innerHTML = html; bg.hidden = false; sheet.querySelector('input,button')?.focus(); };
+const closeSheet = () => { bg.hidden = true; sheet.innerHTML = ''; };
+let toastT;
+const toast = msg => { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, Math.max(4200, msg.length * 65)); };
+
+/* ---------- Spremanje ---------- */
+// Dok se podaci šalju, gumb je zaključan. Ako ne uspije, unos ostaje na ekranu i može se ponoviti.
+let sending = 0;
+async function busy(btn, fn) {
+  if (btn?.disabled) return;
+  const txt = btn?.innerHTML;
+  sending++;
+  if (btn && LIVE) { btn.disabled = true; btn.textContent = 'Spremam…'; }
+  try { await fn(); }
+  catch (e) {
+    if (e.kod === 'prijava') { server.forget(); closeSheet(); vLogin(e.message); }
+    else { if (!e.kod && LIVE) console.error(e); toast(e.message || 'Spremanje nije uspjelo. Pokušajte ponovno.'); }
+  } finally {
+    sending--;
+    if (btn?.isConnected && LIVE) { btn.disabled = false; btn.innerHTML = txt; }
+  }
+}
+const onSubmit = (sel, fn) => $(sel).addEventListener('submit', e => { e.preventDefault(); busy(e.submitter || $(sel).querySelector('[type=submit]'), fn); });
+
+function sheetStatus(cid, gid) {
+  const c = clan(cid), m = db.clanstva.find(x => x.clan === cid && x.grupa === gid);
+  openSheet(`<h3>Promjena statusa</h3><p class="meta" style="margin-top:-6px">${esc(c.ime)} ${esc(c.prezime)} · ${esc(grupa(gid).kratko)}</p>
+    <div class="pills" role="group" aria-label="Novi status" style="margin-top:14px">${STATUSI.map(s => `<button class="pill" data-act="pick" data-s="${s}" aria-pressed="${s === m.status}">${s}</button>`).join('')}</div>
+    <label for="st-nap">Napomena (vidi administrator)</label><textarea id="st-nap" placeholder="npr. roditelj javio da dijete prestaje trenirati"></textarea>
+    <div class="btns"><button class="btn ghost" data-act="close">Odustani</button><button class="btn red" data-act="savest" data-c="${cid}" data-g="${gid}">Spremi</button></div>`);
+}
+function sheetTrial(gid, fromTraining) {
+  openSheet(`<h3>Probno dijete</h3><p class="meta" style="margin-top:-6px">${esc(grupa(gid).naziv)}</p>
+    <form id="f-trial"><div class="form">
+      <div><label for="tr-ime">Ime <span class="req-mark">*</span></label><input id="tr-ime" required autocomplete="off"></div>
+      <div><label for="tr-prez">Prezime <span class="req-mark">*</span></label><input id="tr-prez" required autocomplete="off"></div>
+      <div class="full"><label for="tr-rod">Roditelj</label><input id="tr-rod" autocomplete="off"></div>
+      <div><label for="tr-tel">Telefon roditelja</label><input id="tr-tel" type="tel" inputmode="tel" autocomplete="off"></div>
+      <div><label for="tr-mail">E-mail roditelja</label><input id="tr-mail" type="email" autocomplete="off"></div></div>
+    <p class="muted" style="font-size:14px"><span class="req-mark">*</span> obavezna polja</p>
+    <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Dodaj</button></div></form>`);
+  onSubmit('#f-trial', async () => {
+    const id = await api.addTrial(gid, { ime: $('#tr-ime').value.trim(), prezime: $('#tr-prez').value.trim(), roditelj: $('#tr-rod').value.trim(), tel: $('#tr-tel').value.trim(), email: $('#tr-mail').value.trim() }, Boolean(fromTraining));
+    closeSheet();
+    if (fromTraining && tmp) { tmp.p[id] = true; skica(); toast('Dijete dodano na probni trening i označeno kao prisutno.'); render(); }
+    else { toast('Probno dijete dodano. Administratori dobivaju obavijest' + PREGLED + '.'); go('clan-' + id.toLowerCase()); }
+  });
+}
+function sheetUser(email) {
+  const u = db.korisnici.find(x => x.email === email), ja = u && u.email === user.email;
+  openSheet(`<h3>${u ? 'Korisnik' : 'Novi korisnik'}</h3><form id="f-user">
+    <label for="u-email">Google račun (email)</label><input id="u-email" type="email" required autocomplete="off" placeholder="ime.prezime@gmail.com" value="${esc(u?.email)}"${u ? ' disabled' : ''}>
+    <label for="u-ime">Ime i prezime</label><input id="u-ime" required autocomplete="off" value="${esc(u?.ime)}">
+    <label for="u-uloga">Uloga</label><select id="u-uloga"${ja ? ' disabled' : ''}>${['Trener', 'Uprava', 'Administrator'].map(x => `<option${x === (u?.uloga || 'Trener') ? ' selected' : ''}>${x}</option>`).join('')}</select>
+    <div id="u-gr"${(u?.uloga || 'Trener') === 'Trener' ? '' : ' hidden'}><span class="lbl">Grupe koje vodi</span><div class="pills">${db.grupe.map(g => `<button type="button" class="pill" data-act="pickg" data-g="${g.id}" aria-pressed="${Boolean(u?.grupe.includes(g.id))}">${esc(g.kratko)}</button>`).join('')}</div></div>
+    ${u && !ja ? `<label class="chk"><input type="checkbox" id="u-akt"${u.aktivan ? ' checked' : ''}> Ima pristup aplikaciji</label>` : ''}
+    <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">${u ? 'Spremi' : 'Dodaj'}</button></div>
+    ${u ? `<div class="btns"><button type="button" class="btn ghost" data-act="signout" data-e="${esc(u.email)}">Odjavi sa svih uređaja</button></div><p class="muted" style="font-size:14px">Odjavu koristite ako netko izgubi mobitel.</p>` : ''}</form>`);
+  $('#u-uloga').addEventListener('change', e => { $('#u-gr').hidden = e.target.value !== 'Trener'; });
+  onSubmit('#f-user', async () => {
+    const uloga = $('#u-uloga').value;
+    const grupe = uloga === 'Trener' ? [...sheet.querySelectorAll('[data-act=pickg][aria-pressed=true]')].map(b => b.dataset.g) : [];
+    if (uloga === 'Trener' && !grupe.length) return toast('Odaberite barem jednu grupu koju trener vodi.');
+    const x = { email: $('#u-email').value.trim().toLowerCase(), ime: $('#u-ime').value.trim(), uloga, grupe, aktivan: $('#u-akt')?.checked ?? true };
+    await (u ? api.updateUser(x) : api.addUser(x));
+    closeSheet(); toast(u ? 'Korisnik spremljen.' : 'Korisnik dodan. Pošaljite mu adresu aplikacije.'); render();
+  });
+}
+let ePick = null; // odabrani sportaši u zahtjevu za ispričnicu
+function sheetExcuse() {
+  const gs = myGroups();
+  ePick = new Set();
+  const used = [...new Set(db.ispricnice.filter(r => r.trener === user.email).map(r => r.razlog).reverse())].slice(0, 4);
+  const list = gs.map(g => `<p class="lbl" style="display:flex;justify-content:space-between;align-items:center;gap:10px">${esc(g.naziv)}<button type="button" class="btn ghost sm" data-act="pickgrp" data-g="${g.id}">Cijela grupa</button></p>
+    ${membersOf(g.id).filter(m => ['Aktivan', 'Probni'].includes(m.status)).map(m => `<button type="button" class="pick" data-act="pickc" data-c="${m.clan}" data-g="${g.id}" aria-pressed="false"><span class="tick" aria-hidden="true"></span><span class="t"><b>${esc(m.c.ime)} ${esc(m.c.prezime)}</b><small>${esc(m.c.razred || '')}</small></span></button>`).join('')}`).join('');
+  openSheet(`<h3>Zahtjev za ispričnicu</h3><form id="f-exc">
+    <label for="e-datum">Datum izostanka s nastave</label><input id="e-datum" type="date" required value="${iso(nextWeekday(today, 1))}">
+    <label for="e-razlog">Razlog</label><input id="e-razlog" required autocomplete="off" placeholder="npr. kadetska utakmica protiv Međimurja">
+    ${used.length ? `<div class="pills" style="margin-top:8px">${used.map(u => `<button type="button" class="pill" data-act="reason" style="min-height:38px;font-size:14px">${esc(u)}</button>`).join('')}</div>` : ''}
+    <span class="lbl">Sportaši <span class="muted" id="e-cnt">(0 odabrano)</span></span>
+    <div class="pickl">${list}</div>
+    <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Pošalji zahtjev</button></div></form>`);
+  onSubmit('#f-exc', async () => {
+    if (!ePick.size) return toast('Odaberite barem jednog sportaša.');
+    const picks = [...ePick].map(k => k.split('|'));
+    await api.requestExcuse($('#e-datum').value, $('#e-razlog').value.trim(), picks);
+    closeSheet(); eFilter = 'otvoreno'; toast('Zahtjev poslan. Administratori dobivaju email' + PREGLED + '.'); go('ispricnice');
+  });
+}
+const syncPick = () => { sheet.querySelectorAll('[data-act=pickc]').forEach(b => b.setAttribute('aria-pressed', ePick.has(b.dataset.c + '|' + b.dataset.g))); $('#e-cnt').textContent = `(${ePick.size} odabrano)`; };
+function sheetSwitch() {
+  openSheet(`<h3>Prikaži kao</h3><p class="meta" style="margin-top:-6px">Samo u pregledu. U pravoj aplikaciji korisnika određuje Google prijava.</p>
+    <div class="pickl" style="margin-top:12px">${db.korisnici.map(u => `<button class="pick" data-act="asuser" data-e="${esc(u.email)}" aria-pressed="${u.email === user.email}"><span class="tick" aria-hidden="true"></span><span class="t"><b>${esc(u.ime)}</b><small>${esc(u.uloga)} · ${esc(u.email)}</small></span></button>`).join('')}</div>
+    <div class="btns"><button class="btn ghost" data-act="close">Zatvori</button></div>`);
+}
+function showUser() {
+  $('#me').innerHTML = `<i>${esc(initials(user.ime))}</i><span><span class="full">${esc(user.ime)} · </span>${esc(user.uloga)}</span>`;
+  $('#me').title = `${user.ime} (${user.email})`;
+  $('#me').dataset.act = LIVE ? 'me' : 'switch';
+}
+
+/* ---------- Događaji ---------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-go],[data-act]');
+  if (!el) { if (e.target === bg) closeSheet(); return; }
+  if (el.dataset.go) { e.preventDefault(); closeSheet(); return go(el.dataset.go); }
+  const a = el.dataset.act;
+  if (a === 'filter') { gFilter = el.dataset.f; render(); }
+  else if (a === 'efilter') { eFilter = el.dataset.f; render(); }
+  else if (a === 'trial') sheetTrial(el.dataset.g, el.dataset.from === 'trening');
+  else if (a === 'mode') { gMode = el.dataset.m; render(); }
+  else if (a === 'sort') { const k = el.dataset.k, sl = $('.scroll')?.scrollLeft || 0; tSort = { k, d: tSort.k === k ? -tSort.d : 1 }; render(); const sc = $('.scroll'); if (sc) sc.scrollLeft = sl; }
+  else if (a === 'rfilter') { rFilter = el.dataset.f; render(); }
+  else if (a === 'regdone') busy(el, async () => { await api.registered(el.dataset.r); toast('Označeno kao upisano u Som Sport. Dijete je sada aktivni član, a trener dobiva obavijest.'); render(); });
+  else if (a === 'copyv') {
+    const r = db.registracije.find(x => x.id === el.dataset.r), v = somFields(clan(r.clan), grupa(r.grupa))[+el.dataset.i][1];
+    navigator.clipboard.writeText(v).then(() => { el.textContent = 'Kopirano'; setTimeout(() => { el.textContent = 'Kopiraj'; }, 1500); },
+      () => toast('Preglednik nije dopustio kopiranje; označite tekst i kopirajte ga ručno.'));
+  }
+  else if (a === 'status') sheetStatus(el.dataset.c, el.dataset.g);
+  else if (a === 'pick') sheet.querySelectorAll('[data-act=pick]').forEach(b => b.setAttribute('aria-pressed', b === el));
+  else if (a === 'pickg') el.setAttribute('aria-pressed', el.getAttribute('aria-pressed') !== 'true');
+  else if (a === 'close') closeSheet();
+  else if (a === 'adduser') sheetUser();
+  else if (a === 'edituser') sheetUser(el.dataset.e);
+  else if (a === 'signout') busy(el, async () => { const n = await api.signOutUser(el.dataset.e); closeSheet(); toast(n ? 'Korisnik je odjavljen sa svih uređaja.' : 'Korisnik nije bio prijavljen ni na jednom uređaju.'); });
+  else if (a === 'me') go('vise');
+  else if (a === 'login') { el.disabled = true; server.login(); }
+  else if (a === 'retry') boot();
+  else if (a === 'refresh') reload(true);
+  else if (a === 'logout') { server.logout(); vLogin('Odjavljeni ste.'); }
+  else if (a === 'moretr') { tMore = true; render(); }
+  else if (a === 'newexcuse') sheetExcuse();
+  else if (a === 'switch') sheetSwitch();
+  else if (a === 'asuser') { setUser(db.korisnici.find(u => u.email === el.dataset.e)); showUser(); closeSheet(); gFilter = 'aktivni'; search = ''; toast(`Prikaz za: ${user.ime} (${user.uloga})`); go('pocetna'); }
+  else if (a === 'reason') { $('#e-razlog').value = el.textContent; }
+  else if (a === 'pickc') { const k = el.dataset.c + '|' + el.dataset.g; ePick.has(k) ? ePick.delete(k) : ePick.add(k); syncPick(); }
+  else if (a === 'pickgrp') {
+    const ks = [...sheet.querySelectorAll(`[data-act=pickc][data-g="${el.dataset.g}"]`)].map(b => b.dataset.c + '|' + b.dataset.g);
+    const all = ks.every(k => ePick.has(k));
+    ks.forEach(k => all ? ePick.delete(k) : ePick.add(k)); syncPick();
+  }
+  else if (a === 'savest') {
+    const s = sheet.querySelector('[data-act=pick][aria-pressed=true]')?.dataset.s;
+    const m = db.clanstva.find(x => x.clan === el.dataset.c && x.grupa === el.dataset.g);
+    if (!s || s === m.status) return closeSheet();
+    busy(el, async () => {
+      await api.changeStatus(el.dataset.c, el.dataset.g, s, $('#st-nap').value.trim());
+      closeSheet(); toast('Status spremljen. Administratori dobivaju email' + PREGLED + '.'); render();
+    });
+  }
+  else if (a === 'toggle') { tmp.p[el.dataset.c] = !tmp.p[el.dataset.c]; skica(); el.setAttribute('aria-pressed', tmp.p[el.dataset.c]); $('#cnt').textContent = `${Object.values(tmp.p).filter(Boolean).length} / ${Object.keys(tmp.p).length}`; }
+  else if (a === 'allin' || a === 'allout') { for (const k in tmp.p) tmp.p[k] = a === 'allin'; skica(); render(); }
+  else if (a === 'savetr') {
+    const datum = $('#trening-datum').value;
+    if (!datum || datum > TODAY) return toast('Odaberite datum treninga. Datum ne može biti u budućnosti.');
+    busy(el, async () => {
+      await api.saveTraining({ id: el.dataset.t, datum, grupa: el.dataset.g }, Object.entries(tmp.p));
+      mem.del(K_SKICA); tmp = null; toast('Dolasci spremljeni.'); go('grupa-' + el.dataset.g.toLowerCase());
+    });
+  }
+  else if (a === 'resolve') busy(el, async () => {
+    await api.resolveExcuse(el.dataset.z, el.dataset.s);
+    toast((el.dataset.s === 'Izdano' ? 'Označeno kao izdano.' : 'Zahtjev odbijen.') + ' Trener dobiva obavijest' + PREGLED + '.'); render();
+  });
+  else if (a === 'copy') {
+    const id = el.dataset.i;
+    navigator.clipboard.writeText(letter(db.ispricnice.find(r => r.id === id))).then(() => toast('Tekst kopiran.'),
+      () => { const s = getSelection(), r = document.createRange(); r.selectNodeContents($('#txt-' + id)); s.removeAllRanges(); s.addRange(r); toast('Tekst je označen; kopirajte ga držanjem prsta ili s Ctrl+C.'); });
+  }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'trazi') { search = e.target.value; const pos = e.target.selectionStart; vGroups(); const i = $('#trazi'); i.focus(); i.setSelectionRange(pos, pos); }
+  if (e.target.id === 'trening-datum' && tmp) { tmp.datum = e.target.value; skica(); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !bg.hidden) closeSheet(); });
+addEventListener('hashchange', () => { render(); $('#main').scrollTop = 0; });
+
+/* ---------- Pokretanje ---------- */
+const shell = on => document.body.classList.toggle('bez-izbornika', !on);
+function vLogin(msg) {
+  shell(false);
+  view.classList.remove('wide');
+  view.innerHTML = `<div class="ulaz"><img src="img/logo.webp" width="144" height="144" alt="">
+    <h1>Prijava</h1><p class="meta">Za trenere i upravu kluba. Prijavite se Google računom koji ste dali administratoru.</p>
+    ${msg ? `<div class="banner"><span>${esc(msg)}</span></div>` : ''}
+    <button class="btn red" data-act="login">Prijava s Googleom</button>
+    <p class="muted" style="font-size:14px">Prijava na ovom uređaju vrijedi 30 dana.</p></div>`;
+}
+function vWait(msg, err) {
+  shell(false);
+  view.innerHTML = `<div class="ulaz"><img src="img/logo.webp" width="144" height="144" alt="">
+    <p class="meta" role="status">${esc(msg)}</p>${err ? '<button class="btn red" data-act="retry">Pokušaj ponovno</button>' : '<div class="kruzi" aria-hidden="true"></div>'}</div>`;
+}
+let loadedAt = 0;
+function open() { loadedAt = Date.now(); shell(true); showUser(); render(); }
+async function boot() {
+  if (!LIVE) { demo.loadDemo(); setUser(db.korisnici[0]); $('#podnaslov').textContent = 'Pregled s izmišljenim podacima'; return open(); }
+  vWait('Učitavam podatke…');
+  try {
+    if (await server.finishLogin()) return open();
+    if (!server.loggedIn()) return vLogin();
+    await server.refresh();
+    open();
+  } catch (e) {
+    if (e.kod === 'prijava' || e.kod === 'pristup') { server.forget(); vLogin(e.message); }
+    else { if (!e.kod) console.error(e); vWait(e.kod ? e.message : 'Učitavanje nije uspjelo.', true); }
+  }
+}
+// Osvježavanje u pozadini nikad ne prekida unos koji je u tijeku.
+const editing = () => sending > 0 || !bg.hidden || Boolean(tmp) || /^(uredi|registracija)-/.test(location.hash.slice(1)) || document.activeElement?.id === 'trazi';
+async function reload(manual) {
+  if (manual) toast('Osvježavam podatke…');
+  try { await server.refresh(); loadedAt = Date.now(); showUser(); if (!editing()) render(); if (manual) toast('Podaci su osvježeni.'); }
+  catch (e) { if (e.kod === 'prijava') { server.forget(); closeSheet(); vLogin(e.message); } else if (manual) toast(e.message); }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !db) return;
+  if (iso(new Date()) !== TODAY && !editing()) return location.reload(); // novi dan: izračuni ovise o datumu
+  if (LIVE && server.loggedIn() && Date.now() - loadedAt > 3e5 && !editing()) reload();
+});
+boot();

@@ -1,0 +1,17 @@
+{
+  "name": "KK Radnik",
+  "short_name": "KK Radnik",
+  "description": "Aplikacija Košarkaškog kluba Radnik Križevci za trenere i upravu.",
+  "lang": "hr",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffc928",
+  "icons": [
+    { "src": "img/ikona-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/ikona-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/ikona-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

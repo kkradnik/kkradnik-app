@@ -1,0 +1,173 @@
+// Pregled s izmišljenim podacima: radi bez poslužitelja, promjene vrijede samo dok je stranica otvorena.
+// Sva imena, brojevi telefona i OIB-i su izmišljeni (OIB-i namjerno ne prolaze kontrolnu znamenku).
+import { TODAY, addDays, diff, iso, nextWeekday, oibOk, pad, stamp, today } from './util.js';
+import { db, setDb, touch, user } from './state.js';
+
+export function demoData() {
+  let seed = 1971;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const BOYS = ['Luka', 'Ivan', 'Marko', 'Petar', 'Josip', 'Filip', 'Jakov', 'Mateo', 'Karlo', 'Leon', 'Toma', 'Noa', 'Roko', 'Fran', 'David', 'Lovro', 'Gabriel', 'Niko', 'Vito', 'Borna', 'Mihael', 'Teo', 'Bruno', 'Patrik', 'Antonio', 'Dominik', 'Lukas', 'Marin', 'Šimun', 'Tin'];
+  const GIRLS = ['Mia', 'Lucija', 'Ema', 'Ana', 'Petra', 'Sara', 'Lana', 'Marta', 'Nika', 'Eva', 'Klara', 'Iva', 'Lea', 'Rita', 'Dora', 'Laura', 'Hana', 'Tena', 'Maja', 'Zara'];
+  const SUR = ['Horvat', 'Novak', 'Babić', 'Marić', 'Jurić', 'Knežević', 'Perić', 'Matić', 'Tomić', 'Božić', 'Blažević', 'Grgić', 'Šarić', 'Lovrić', 'Radić', 'Petrović', 'Kralj', 'Mlinarić', 'Filipović', 'Barišić', 'Vidović', 'Rukavina', 'Pavić', 'Golub', 'Bilić', 'Klarić', 'Bakić', 'Jelić', 'Mikulić', 'Kos', 'Lukić', 'Brkić', 'Pranjić', 'Vrbanić', 'Šimić', 'Grubišić', 'Galić', 'Kovač', 'Herceg', 'Bošnjak'];
+  const COACH = [['Ivan Horvat', 'ivan.horvat'], ['Ana Kovač', 'ana.kovac'], ['Marko Bilić', 'marko.bilic'], ['Tomislav Golub', 'tomislav.golub'], ['Petra Jelić', 'petra.jelic'], ['Dario Herceg', 'dario.herceg']]
+    .map(([ime, e]) => ({ ime, email: e + '@example.com' }));
+  const G = [
+    ['G01', 'U9 - Mini Basket', 'U9', 0, 'Pon, Sri 17:00', [1, 3], 22, 2018, 2019, 'm'],
+    ['G02', 'M11 - Mini Basket', 'M11', 1, 'Pon, Sri, Pet 18:00', [1, 3, 5], 24, 2016, 2016, 'b'],
+    ['G03', 'M12 - Dječaci', 'M12', 2, 'Uto, Čet 18:00', [2, 4], 13, 2015, 2015, 'b'],
+    ['G04', 'M13/14 - Pretkadeti', 'M13/14', 2, 'Uto, Čet 19:00', [2, 4], 12, 2013, 2014, 'b'],
+    ['G05', 'M16/M18 - Kadeti/Juniori', 'M16/18', 3, 'Pon, Sri, Pet 19:30', [1, 3, 5], 19, 2009, 2011, 'b'],
+    ['G06', 'Z13/Z14 - Djevojčice', 'Ž13/14', 4, 'Uto, Čet 17:00', [2, 4], 20, 2013, 2014, 'g'],
+    ['G07', 'Područna škola - Orehovec', 'Orehovec', 5, 'Sri 16:00', [3], 20, 2013, 2018, 'm'],
+    ['G08', 'Područna škola - Žabno', 'Žabno', 5, 'Pet 16:00', [5], 6, 2011, 2015, 'm'],
+    ['G09', 'Područna škola - G. Rijeka', 'G. Rijeka', 0, 'Čet 16:00', [4], 12, 2013, 2018, 'm']
+  ];
+  const db = {
+    korisnici: [
+      { email: 'administrator@example.com', ime: 'Ana Administrator', uloga: 'Administrator', grupe: [], aktivan: true },
+      { email: 'trener@example.com', ime: 'Toni Trener', uloga: 'Trener', grupe: ['G01', 'G05'], aktivan: true }
+    ],
+    grupe: [], clanovi: [], clanstva: [], treninzi: [], dolasci: [], promjene: [], clanarine: [], ispricnice: [], registracije: [],
+    postavke: { prvo: 25, drugo: 10, trece: 0, km: 25, probni: 5, sezona: '2026/27' }
+  };
+  const used = new Set();
+  const fakeOib = () => { // namjerno ne prolazi kontrolnu znamenku, pa ne može biti nečiji stvarni OIB
+    for (;;) { let s = ''; for (let i = 0; i < 11; i++) s += Math.floor(rnd() * 10); if (!oibOk(s)) return s; }
+  };
+  const razred = y => { const sy = today.getMonth() >= 8 ? today.getFullYear() : today.getFullYear() - 1, g = sy - y - 6; return g <= 8 ? `${g}.${pick(['a', 'b', 'c'])}` : `${g - 8}. razred srednje`; };
+  let cid = 0, tid = 0;
+  for (const [id, naziv, kratko, ti, termini, dani, n, y1, y2, sex] of G) {
+    db.grupe.push({ id, naziv, kratko, trener: COACH[ti].ime, trenerEmail: COACH[ti].email, termini, dani });
+    for (let i = 0; i < n + 1; i++) {
+      const girl = sex === 'g' || (sex === 'm' && rnd() < 0.45);
+      let ime, prez;
+      do { ime = pick(girl ? GIRLS : BOYS); prez = pick(SUR); } while (used.has(ime + prez));
+      used.add(ime + prez);
+      const y = y1 + Math.floor(rnd() * (y2 - y1 + 1));
+      const dob = iso(new Date(y, Math.floor(rnd() * 12), 1 + Math.floor(rnd() * 28)));
+      const c = 'C' + String(++cid).padStart(4, '0');
+      let status = 'Aktivan', od = '2026-09-01';
+      if (i === n) status = 'Ispisan';
+      else if (i >= n - 2 && ['G01', 'G02', 'G06', 'G07'].includes(id)) { status = 'Probni'; od = iso(addDays(today, -(6 + Math.floor(rnd() * 16)))); }
+      else if (i === n - 3 && ['G02', 'G05', 'G06'].includes(id)) status = 'Pauza';
+      const r = rnd();
+      const lij = status === 'Probni' ? '' : r < 0.06 ? iso(addDays(today, -8 - Math.floor(rnd() * 20))) : r < 0.14 ? iso(addDays(today, 4 + Math.floor(rnd() * 25))) : '2027-09-15';
+      const rodIme = pick(girl ? ['Ivana', 'Marija', 'Kristina', 'Martina', 'Sanja'] : ['Tomislav', 'Mario', 'Ivana', 'Dražen', 'Maja']);
+      const kat = id >= 'G07', pr = status === 'Probni';
+      db.clanovi.push({
+        id: c, ime, prezime: prez, dob, oib: fakeOib(),
+        adresa: kat ? '' : `${pick(['Ulica Ivana Zakmardija Dijankovečkog', 'Trg Josipa Jurja Strossmayera', 'Ulica Antuna Nemčića', 'Zagrebačka ulica', 'Ulica Petra Zrinskog'])} ${1 + Math.floor(rnd() * 60)}`,
+        roditelj: `${rodIme} ${prez}`, tel: `091 555 ${String(1000 + Math.floor(rnd() * 8999))}`,
+        email: `${rodIme}.${prez}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd') + '@example.com',
+        skola: '', razred: razred(y), rodjeno: '', spol: girl ? 'Ž' : 'M', mjesto: { G07: 'Sveti Petar Orehovec', G08: 'Sveti Ivan Žabno', G09: 'Gornja Rijeka' }[id] || 'Križevci', drzava: 'Hrvatska',
+        gradRod: pick(['Križevci', 'Koprivnica', 'Bjelovar', 'Zagreb']), drzavaRod: 'Hrvatska', k2ime: '', k2tel: '', k2email: '',
+        lij, vis: pr ? '' : 100 + (2026 - y - 4) * 6 + Math.floor(rnd() * 10), tez: pr ? '' : Math.round(14 + (2026 - y - 4) * 3.5 + rnd() * 8),
+        vel: pr ? '' : pick(['128-134', '134-140', '140-146', '146-152', 'S', 'M', 'L']), reg: pr || kat ? '' : String(44000 + Math.floor(rnd() * 10000)),
+        rp: pr ? '' : (rnd() < 0.85 ? 'DA' : 'NE'), privola: pr ? '' : 'DA', nap: ''
+      });
+      if (pr) Object.assign(db.clanovi.at(-1), { oib: '', adresa: '', gradRod: '', drzavaRod: '' });
+      db.clanstva.push({ clan: c, grupa: id, status, od, do: status === 'Ispisan' ? iso(addDays(today, -12)) : '' });
+      const rr = rnd();
+      const red = rr < 0.1 ? 2 : rr < 0.13 ? 3 : 1, izuzece = rr > 0.97 ? 'Udaljenost > 25 km' : rr > 0.955 ? 'Socijalni slučaj' : '';
+      db.clanarine.push({ clan: c, red, izuzece, iznos: izuzece ? 0 : [25, 10, 0][red - 1] });
+    }
+  }
+  // Treninzi i dolasci u zadnjih 6 tjedana
+  const absent = new Set(db.clanstva.filter(m => m.status === 'Aktivan').filter(() => rnd() < 0.04).map(m => m.clan));
+  const base = new Map(db.clanovi.map(c => [c.id, 0.62 + rnd() * 0.33]));
+  for (let k = 42; k >= 1; k--) {
+    const d = addDays(today, -k), ds = iso(d);
+    for (const g of db.grupe) {
+      if (!g.dani.includes(d.getDay())) continue;
+      const t = 'T' + String(++tid).padStart(4, '0');
+      db.treninzi.push({ id: t, datum: ds, grupa: g.id, trener: g.trenerEmail });
+      for (const m of db.clanstva.filter(m => m.grupa === g.id)) {
+        if (m.status === 'Probni' && ds < m.od) continue;
+        if (m.status === 'Ispisan' && ds > m.do) continue;
+        let p = rnd() < base.get(m.clan);
+        if (m.status === 'Probni') p = true;
+        if (m.status === 'Pauza' && k < 24) p = false;
+        if (absent.has(m.clan) && k <= 16) p = false;
+        db.dolasci.push({ t, c: m.clan, p });
+      }
+    }
+  }
+  // Dnevnik promjena
+  const log = (dAgo, m, stari, novi, tko, nap) => db.promjene.push({ vrijeme: `${iso(addDays(today, -dAgo))} 19:${pad(10 + dAgo)}`, clan: m.clan, grupa: m.grupa, stari, novi, tko, nap });
+  db.clanstva.filter(m => m.status === 'Ispisan').slice(0, 3).forEach((m, i) => log(12 + i, m, 'Aktivan', 'Ispisan', db.grupe.find(g => g.id === m.grupa).trenerEmail, 'Roditelj javio da dijete više ne trenira'));
+  db.clanstva.filter(m => m.status === 'Pauza').forEach((m, i) => log(20 + i, m, 'Aktivan', 'Pauza', db.grupe.find(g => g.id === m.grupa).trenerEmail, 'Ozljeda gležnja'));
+  db.clanstva.filter(m => m.status === 'Probni').slice(0, 4).forEach(m => log(diff(m.od, TODAY), m, '', 'Probni', db.grupe.find(g => g.id === m.grupa).trenerEmail, 'Prvi trening'));
+  db.promjene.sort((a, b) => b.vrijeme.localeCompare(a.vrijeme));
+  // Ispričnice
+  const active = gid => db.clanstva.filter(m => m.grupa === gid && m.status === 'Aktivan').map(m => m.clan);
+  let iid = 0;
+  const req = (zid, dAgo, tko, gid, clanovi, datum, razlog, status, obradio) => clanovi.forEach(c => db.ispricnice.push({
+    id: 'I' + String(++iid).padStart(4, '0'), zahtjev: zid, poslano: `${iso(addDays(today, -dAgo))} 20:15`, trener: tko, clan: c, grupa: gid,
+    datum, razlog, status, obradio: obradio || '', obradjeno: status === 'Zatraženo' ? '' : `${iso(addDays(today, -dAgo + 1))} 09:40`
+  }));
+  req('Z0001', 9, 'petra.jelic@example.com', 'G06', active('G06').slice(2, 3), iso(nextWeekday(today, -5)), 'okupljanje selekcije regije sjever', 'Izdano', 'administrator@example.com');
+  req('Z0002', 6, 'ana.kovac@example.com', 'G02', active('G02').slice(0, 2), iso(nextWeekday(today, -2)), 'turnir mini basketa', 'Izdano', 'administrator@example.com');
+  req('Z0003', 1, 'trener@example.com', 'G05', active('G05').slice(1, 5), iso(nextWeekday(today, 3)), 'kadetska utakmica protiv Međimurja', 'Zatraženo');
+  // Jedan poslani zahtjev za registraciju (čeka upis u Som Sport)
+  const pz = db.clanstva.find(m => m.grupa === 'G06' && m.status === 'Probni');
+  if (pz) {
+    Object.assign(db.clanovi.find(x => x.id === pz.clan), { oib: fakeOib(), adresa: 'Ulica Antuna Nemčića 14', gradRod: 'Koprivnica', drzavaRod: 'Hrvatska', privola: 'DA' });
+    db.registracije.push({ id: 'R0001', poslano: `${iso(addDays(today, -1))} 18:40`, trener: 'petra.jelic@example.com', clan: pz.clan, grupa: 'G06', status: 'Poslano', obradio: '', obradjeno: '' });
+  }
+  db.imena = Object.fromEntries([...COACH, ...db.korisnici].map(k => [k.email, k.ime]));
+  db.grupe.forEach(g => { const k = db.korisnici.filter(u => u.uloga === 'Trener' && u.grupe.includes(g.id)); if (k.length) g.trener = k.map(u => u.ime).join(', '); });
+  return db;
+}
+
+const next = (list, key, slovo) => slovo + pad4(Math.max(0, ...list.map(x => +x[key].slice(1))) + 1);
+const pad4 = n => String(n).padStart(4, '0');
+const log = (clan, grupa, stari, novi, nap) => db.promjene.unshift({ vrijeme: stamp(), clan, grupa, stari, novi, tko: user.email, nap });
+const clanstvo = (c, g) => db.clanstva.find(x => x.clan === c && x.grupa === g);
+
+const raw = {
+  saveTraining(t, list) {
+    if (db.treninzi.some(x => x.grupa === t.grupa && x.datum === t.datum && x.id !== t.id)) throw new Error('Za taj datum već postoji trening ove grupe. Otvorite ga u popisu treninga i ondje ispravite dolaske.');
+    const id = t.id || next(db.treninzi, 'id', 'T'), ex = db.treninzi.find(x => x.id === id);
+    if (ex) ex.datum = t.datum; else db.treninzi.push({ id, datum: t.datum, grupa: t.grupa, trener: user.email });
+    db.dolasci = db.dolasci.filter(d => d.t !== id).concat(list.map(([c, p]) => ({ t: id, c, p })));
+  },
+  changeStatus(clan, grupa, novi, nap) {
+    const m = clanstvo(clan, grupa), stari = m.status;
+    m.status = novi;
+    m.do = novi === 'Ispisan' || novi === 'Nije nastavio' ? TODAY : '';
+    log(clan, grupa, stari, novi, nap);
+  },
+  addTrial(grupa, c, trening) {
+    const id = next(db.clanovi, 'id', 'C');
+    const prazno = Object.fromEntries(Object.keys(db.clanovi[0]).map(k => [k, '']));
+    db.clanovi.push({ ...prazno, id, ...c });
+    db.clanstva.push({ clan: id, grupa, status: 'Probni', od: TODAY, do: '' });
+    db.clanarine.push({ clan: id, red: '', izuzece: '', iznos: '' });
+    log(id, grupa, '', 'Probni', trening ? 'Dodano na treningu' : 'Dodano u grupu');
+    return id;
+  },
+  updateMember(id, polja) { Object.assign(db.clanovi.find(c => c.id === id), polja); },
+  register(clan, grupa, polja) {
+    raw.updateMember(clan, { ...polja, privola: 'DA' });
+    db.registracije.push({ id: next(db.registracije, 'id', 'R'), poslano: stamp(), trener: user.email, clan, grupa, status: 'Poslano', obradio: '', obradjeno: '' });
+  },
+  registered(id) {
+    const r = db.registracije.find(x => x.id === id), m = clanstvo(r.clan, r.grupa);
+    Object.assign(r, { status: 'Upisano', obradio: user.email, obradjeno: stamp() });
+    if (m.status === 'Probni') { Object.assign(m, { status: 'Aktivan', od: TODAY }); log(r.clan, r.grupa, 'Probni', 'Aktivan', 'Upisan u Som Sport'); }
+  },
+  requestExcuse(datum, razlog, izbor) {
+    const zahtjev = next(db.ispricnice, 'zahtjev', 'Z');
+    for (const [clan, grupa] of izbor) db.ispricnice.push({ id: next(db.ispricnice, 'id', 'I'), zahtjev, poslano: stamp(), trener: user.email, clan, grupa, datum, razlog, status: 'Zatraženo', obradio: '', obradjeno: '' });
+  },
+  resolveExcuse(zahtjev, status) { for (const r of db.ispricnice.filter(x => x.zahtjev === zahtjev)) Object.assign(r, { status, obradio: user.email, obradjeno: stamp() }); },
+  addUser(u) {
+    if (db.korisnici.some(x => x.email === u.email)) throw new Error('Taj e-mail već je na popisu korisnika.');
+    db.korisnici.push({ ...u, aktivan: true }); db.imena[u.email] = u.ime;
+  },
+  updateUser(u) { Object.assign(db.korisnici.find(x => x.email === u.email), u); db.imena[u.email] = u.ime; },
+  signOutUser: () => 1
+};
+export const api = Object.fromEntries(Object.entries(raw).map(([k, f]) => [k, async (...a) => { const r = f(...a); touch(); return r; }]));
+export const loadDemo = () => setDb(demoData());
