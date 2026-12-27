@@ -78,7 +78,14 @@ export const api = {
   register: (clan, grupa, polja) => call('posaljiRegistraciju', { clan, grupa, polja, privola: true }),
   registered: id => call('registracijaUpisana', { id }),
   requestExcuse: (datum, razlog, izbor) => call('traziIspricnicu', { datum, razlog, izbor }),
-  resolveExcuse: (zahtjev, status) => call('obradiIspricnicu', { zahtjev, status }),
+  approveExcuse: (zahtjev, razlog, stavke) => call('obradiIspricnicu', { zahtjev, status: 'Izdano', razlog, stavke }),
+  rejectExcuse: zahtjev => call('obradiIspricnicu', { zahtjev, status: 'Odbijeno' }),
+  fixExcuse: d => call('ispraviIspricnicu', d),
+  excusePdf: async (id, samoIzrada) => {
+    const o = await post({ akcija: 'pdfIspricnice', token, data: { id, samoIzrada } }, 90000);
+    apply(o.patch);
+    return samoIzrada ? null : { ime: o.ime, blob: new Blob([Uint8Array.from(atob(o.b64), c => c.charCodeAt(0))], { type: 'application/pdf' }) };
+  },
   addUser: u => call('dodajKorisnika', u),
   updateUser: u => call('urediKorisnika', u),
   signOutUser: async email => (await call('odjaviKorisnika', { email, t: Date.now() })).broj

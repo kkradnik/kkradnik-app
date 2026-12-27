@@ -2,6 +2,8 @@
 // Sva imena, brojevi telefona i OIB-i su izmišljeni (OIB-i namjerno ne prolaze kontrolnu znamenku).
 import { TODAY, addDays, diff, iso, nextWeekday, oibOk, pad, stamp, today } from './util.js';
 import { db, setDb, touch, user } from './state.js';
+import { dativ, rodOd } from './ispricnica.js';
+import { primjer } from './primjer.js';
 
 export function demoData() {
   let seed = 1971;
@@ -64,7 +66,7 @@ export function demoData() {
         gradRod: pick(['Križevci', 'Koprivnica', 'Bjelovar', 'Zagreb']), drzavaRod: 'Hrvatska', k2ime: '', k2tel: '', k2email: '',
         lij, vis: pr ? '' : 100 + (2026 - y - 4) * 6 + Math.floor(rnd() * 10), tez: pr ? '' : Math.round(14 + (2026 - y - 4) * 3.5 + rnd() * 8),
         vel: pr ? '' : pick(['128-134', '134-140', '140-146', '146-152', 'S', 'M', 'L']), reg: pr || kat ? '' : String(44000 + Math.floor(rnd() * 10000)),
-        rp: pr ? '' : (rnd() < 0.85 ? 'DA' : 'NE'), privola: pr ? '' : 'DA', nap: ''
+        rp: pr ? '' : (rnd() < 0.85 ? 'DA' : 'NE'), privola: pr ? '' : 'DA', nap: '', komu: ''
       });
       if (pr) Object.assign(db.clanovi.at(-1), { oib: '', adresa: '', gradRod: '', drzavaRod: '' });
       db.clanstva.push({ clan: c, grupa: id, status, od, do: status === 'Ispisan' ? iso(addDays(today, -12)) : '' });
@@ -104,11 +106,13 @@ export function demoData() {
   let iid = 0;
   const req = (zid, dAgo, tko, gid, clanovi, datum, razlog, status, obradio) => clanovi.forEach(c => db.ispricnice.push({
     id: 'I' + String(++iid).padStart(4, '0'), zahtjev: zid, poslano: `${iso(addDays(today, -dAgo))} 20:15`, trener: tko, clan: c, grupa: gid,
-    datum, razlog, status, obradio: obradio || '', obradjeno: status === 'Zatraženo' ? '' : `${iso(addDays(today, -dAgo + 1))} 09:40`
+    datum, razlog, status, obradio: obradio || '', obradjeno: status === 'Zatraženo' ? '' : `${iso(addDays(today, -dAgo + 1))} 09:40`,
+    ...(status === 'Izdano' ? (x => ({ komu: dativ(x), rod: rodOd(x), pdf: 'uzorak' }))(db.clanovi.find(x => x.id === c)) : { komu: '', rod: '', pdf: '' })
   }));
-  req('Z0001', 9, 'petra.jelic@example.com', 'G06', active('G06').slice(2, 3), iso(nextWeekday(today, -5)), 'okupljanje selekcije regije sjever', 'Izdano', 'administrator@example.com');
-  req('Z0002', 6, 'ana.kovac@example.com', 'G02', active('G02').slice(0, 2), iso(nextWeekday(today, -2)), 'turnir mini basketa', 'Izdano', 'administrator@example.com');
-  req('Z0003', 1, 'trener@example.com', 'G05', active('G05').slice(1, 5), iso(nextWeekday(today, 3)), 'kadetska utakmica protiv Međimurja', 'Zatraženo');
+  req('Z0001', 9, 'petra.jelic@example.com', 'G06', active('G06').slice(2, 3), iso(nextWeekday(today, -5)), 'okupljanja selekcije regije Sjever u Koprivnici', 'Izdano', 'administrator@example.com');
+  req('Z0002', 6, 'ana.kovac@example.com', 'G02', active('G02').slice(0, 2), iso(nextWeekday(today, -2)), 'nastupa na turniru mini basketa u Bjelovaru', 'Izdano', 'administrator@example.com');
+  req('Z0003', 5, 'trener@example.com', 'G05', active('G05').slice(4, 7), iso(nextWeekday(today, -4)), 'odlaska u Varaždin i odigravanja utakmice Prve regionalne lige kadeta M16', 'Izdano', 'administrator@example.com');
+  req('Z0004', 1, 'trener@example.com', 'G05', active('G05').slice(1, 5), iso(nextWeekday(today, 3)), 'odlaska u Čakovec i odigravanja utakmice Prve regionalne lige kadeta M16', 'Zatraženo');
   // Jedan poslani zahtjev za registraciju (čeka upis u Som Sport)
   const pz = db.clanstva.find(m => m.grupa === 'G06' && m.status === 'Probni');
   if (pz) {
@@ -147,7 +151,7 @@ const raw = {
     log(id, grupa, '', 'Probni', trening ? 'Dodano na treningu' : 'Dodano u grupu');
     return id;
   },
-  updateMember(id, polja) { Object.assign(db.clanovi.find(c => c.id === id), polja); },
+  updateMember(id, polja) { Object.assign(db.clanovi.find(c => c.id === id), polja, 'ime' in polja || 'prezime' in polja ? { komu: '' } : {}); },
   register(clan, grupa, polja) {
     raw.updateMember(clan, { ...polja, privola: 'DA' });
     db.registracije.push({ id: next(db.registracije, 'id', 'R'), poslano: stamp(), trener: user.email, clan, grupa, status: 'Poslano', obradio: '', obradjeno: '' });
@@ -159,9 +163,26 @@ const raw = {
   },
   requestExcuse(datum, razlog, izbor) {
     const zahtjev = next(db.ispricnice, 'zahtjev', 'Z');
-    for (const [clan, grupa] of izbor) db.ispricnice.push({ id: next(db.ispricnice, 'id', 'I'), zahtjev, poslano: stamp(), trener: user.email, clan, grupa, datum, razlog, status: 'Zatraženo', obradio: '', obradjeno: '' });
+    for (const [clan, grupa] of izbor) db.ispricnice.push({ id: next(db.ispricnice, 'id', 'I'), zahtjev, poslano: stamp(), trener: user.email, clan, grupa, datum, razlog, status: 'Zatraženo', obradio: '', obradjeno: '', komu: '', rod: '', pdf: '' });
   },
-  resolveExcuse(zahtjev, status) { for (const r of db.ispricnice.filter(x => x.zahtjev === zahtjev)) Object.assign(r, { status, obradio: user.email, obradjeno: stamp() }); },
+  approveExcuse(zahtjev, razlog, stavke) {
+    for (const r of db.ispricnice.filter(x => x.zahtjev === zahtjev)) {
+      const { komu, rod, ispravljeno } = stavke[r.id];
+      Object.assign(r, { status: 'Izdano', obradio: user.email, obradjeno: stamp(), razlog: razlog || r.razlog, komu, rod });
+      if (ispravljeno) db.clanovi.find(c => c.id === r.clan).komu = komu;
+    }
+  },
+  rejectExcuse(zahtjev) { for (const r of db.ispricnice.filter(x => x.zahtjev === zahtjev)) Object.assign(r, { status: 'Odbijeno', obradio: user.email, obradjeno: stamp() }); },
+  fixExcuse({ id, razlog, komu, rod, ispravljeno }) {
+    const r = db.ispricnice.find(x => x.id === id);
+    Object.assign(r, { razlog, komu, rod, pdf: '' });
+    if (ispravljeno) db.clanovi.find(c => c.id === r.clan).komu = komu;
+  },
+  async excusePdf(id, samoIzrada) {
+    const r = db.ispricnice.find(x => x.id === id), c = db.clanovi.find(x => x.id === r.clan);
+    r.pdf = 'uzorak';
+    return samoIzrada ? null : { ime: `${r.datum} Ispričnica ${c.ime} ${c.prezime} UZORAK.pdf`, blob: await primjer() };
+  },
   addUser(u) {
     if (db.korisnici.some(x => x.email === u.email)) throw new Error('Taj e-mail već je na popisu korisnika.');
     db.korisnici.push({ ...u, aktivan: true }); db.imena[u.email] = u.ime;
