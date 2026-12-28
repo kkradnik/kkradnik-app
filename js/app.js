@@ -144,14 +144,14 @@ function vHome() {
       <div class="kpis">
         <div class="kpi"><div class="num">${nA}</div><span>aktivnih članova</span></div>
         <div class="kpi"><div class="num">${nP}</div><span>na probnim treninzima</span></div>
-        <button class="kpi alert" data-go="upozorenja"><div class="num">${nAl}</div><span>upozorenja</span></button>
+        <button class="kpi${nAl ? ' alert' : ''}" data-go="upozorenja"><div class="num">${nAl}</div><span>${plural(nAl, 'upozorenje', 'upozorenja', 'upozorenja')}</span></button>
       </div>
-      <h2>Grupe</h2>
-      <div class="gbars">${bars}</div>
-      <div class="legend"><span style="--c:var(--ink)">Aktivni</span><span style="--c:var(--or)">Probni</span><span style="--c:var(--grey)">Pauza</span></div>
       ${open.length || openRegs().length ? `<h2>Zahtjevi na čekanju</h2><ul class="list">${openRegs().map(regRow).join('')}${open.map(reqRow).join('')}</ul>` : ''}
       <h2>Treba pažnju</h2>
       ${top.length || lr ? `<ul class="list">${top.map(x => row('clan-' + x.c.id.toLowerCase(), esc(x.c.ime + ' ' + x.c.prezime), esc(grupa(x.m.grupa).kratko + ' · ' + x.txt))).join('')}${lr}</ul>` : '<p class="empty">Nema otvorenih upozorenja.</p>'}
+      <h2>Grupe</h2>
+      <div class="gbars">${bars}</div>
+      <div class="legend"><span style="--c:var(--ink)">Aktivni</span><span style="--c:var(--or)">Probni</span><span style="--c:var(--pauza)">Pauza</span></div>
       <h2>Zadnje promjene statusa</h2>
       ${ch.length ? `<ul class="list">${ch.map(p => { const c = clan(p.clan); return row('clan-' + c.id.toLowerCase(), esc(c.ime + ' ' + c.prezime), esc(`${fmt(p.vrijeme.slice(0, 10))} · ${p.stari || 'novo'} → ${p.novi} · ${grupa(p.grupa).kratko}`)); }).join('')}</ul>` : '<p class="empty">Još nema promjena.</p>'}`;
   } else {
@@ -162,13 +162,13 @@ function vHome() {
       <div class="kpis">
         <div class="kpi"><div class="num">${nA}</div><span>aktivnih članova</span></div>
         <div class="kpi"><div class="num">${nP}</div><span>na probnim treninzima</span></div>
-        <button class="kpi alert" data-go="upozorenja"><div class="num">${nAl}</div><span>upozorenja</span></button>
+        <button class="kpi${nAl ? ' alert' : ''}" data-go="upozorenja"><div class="num">${nAl}</div><span>${plural(nAl, 'upozorenje', 'upozorenja', 'upozorenja')}</span></button>
       </div>
       <h2>Danas</h2>
       <div class="quick">${gs.map(g => { const t = trainingsOf(g.id).find(t => t.datum === TODAY); return `<button class="btn ${t ? 'ghost' : 'red'}" data-go="trening-${g.id.toLowerCase()}">${t ? `Današnji trening ${esc(g.kratko)} (${presentIn(t.id)})` : `Trening ${esc(g.kratko)}`}</button>`; }).join('')}<button class="btn ghost" data-act="newexcuse">Zatraži ispričnicu</button></div>
       <h2>Grupe</h2>
       <div class="gbars">${bars}</div>
-      <div class="legend"><span style="--c:var(--ink)">Aktivni</span><span style="--c:var(--or)">Probni</span><span style="--c:var(--grey)">Pauza</span></div>
+      <div class="legend"><span style="--c:var(--ink)">Aktivni</span><span style="--c:var(--or)">Probni</span><span style="--c:var(--pauza)">Pauza</span></div>
       <h2>Treba pažnju</h2>
       ${top.length || lr ? `<ul class="list">${top.map(x => row('clan-' + x.c.id.toLowerCase(), esc(x.c.ime + ' ' + x.c.prezime), esc(grupa(x.m.grupa).kratko + ' · ' + x.txt))).join('')}${lr}</ul>` : '<p class="empty">Nema otvorenih upozorenja.</p>'}
       <h2>Moji zahtjevi</h2>
@@ -199,7 +199,7 @@ function tableOf(ms) {
     return (col[3] === 'n' ? x - y : String(x).localeCompare(String(y), 'hr')) * tSort.d;
   });
   const show = (c, v) => v === '' || v === null ? '' : c[3] === 'd' ? fmt(v) : v;
-  return `<div class="scroll"><table class="data"><thead><tr>${COLS.map(c => `<th><button data-act="sort" data-k="${c[0]}"${c[0] === tSort.k ? ` aria-sort="${tSort.d > 0 ? 'ascending' : 'descending'}"` : ''}>${c[1]}</button></th>`).join('')}</tr></thead>
+  return `<div class="scroll"><table class="data"><thead><tr>${COLS.map(c => `<th${c[0] === tSort.k ? ` aria-sort="${tSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-act="sort" data-k="${c[0]}">${c[1]}</button></th>`).join('')}</tr></thead>
     <tbody>${rows.map(r => `<tr>${COLS.map((c, i) => i === 0 ? `<td><a href="#clan-${r.m.c.id.toLowerCase()}">${esc(r.v[i])}</a></td>` : c[0] === 'status' ? `<td>${badge(r.v[i])}</td>` : `<td>${esc(show(c, r.v[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <p class="muted" style="font-size:14px">${ms.length} u prikazu · klik na naslov stupca sortira, drugi klik obrće redoslijed · klik na prezime otvara karticu</p>`;
 }
@@ -209,8 +209,6 @@ function vGroups() {
   const hits = q ? db.clanstva.filter(m => m.status !== PREMJESTEN && gs.some(g => g.id === m.grupa)).map(m => ({ m, c: clan(m.clan) })).filter(x => (x.c.ime + ' ' + x.c.prezime).toLowerCase().includes(q)) : [];
   view.innerHTML = `
     <h1>${seesAll() ? 'Grupe' : 'Moje grupe'}</h1>
-    ${seesAll() ? `<div class="btns"><button class="btn ghost" data-act="izvoz" data-v="svi">Svi sportaši u Excel</button><button class="btn ghost" data-act="izvoz" data-v="probni">Probna djeca u Excel</button></div>
-    <p class="muted" style="font-size:14px;margin:8px 0 0">Datoteke sadrže OIB-e i kontakte. Dijelite ih samo unutar uprave i obrišite kad više ne trebaju.</p>` : ''}
     <div class="search"><label for="trazi">Traži dijete</label><input id="trazi" type="search" placeholder="Ime ili prezime" value="${esc(search)}" autocomplete="off"></div>
     <div id="hits">${q ? (hits.length ? `<ul class="list">${hits.map(x => row('clan-' + x.c.id.toLowerCase(), esc(x.c.ime + ' ' + x.c.prezime), esc(grupa(x.m.grupa).naziv), badge(x.m.status))).join('')}</ul>` : '<p class="empty">Nema rezultata.</p>') : ''}</div>
     <ul class="list" style="margin-top:14px">${gs.map(g => {
@@ -218,7 +216,9 @@ function vGroups() {
       const r = rate(g.id);
       return row('grupa-' + g.id.toLowerCase(), esc(g.naziv), esc([coachOf(g), g.termini, np ? `${np} ${plural(np, 'probno', 'probna', 'probnih')}` : ''].filter(Boolean).join(' · ')), `<span class="muted" style="text-align:right;font-size:14px"><b class="num" style="font-size:24px;color:var(--ink)">${n}</b><br>${r === null ? '' : r + '% dolazaka'}</span>`);
     }).join('')}</ul>
-    <p class="muted" style="font-size:14px">Broj uz grupu su aktivni članovi. Postotak dolazaka odnosi se na zadnja 4 tjedna.</p>`;
+    <p class="muted" style="font-size:14px">Broj uz grupu su aktivni članovi. Postotak dolazaka odnosi se na zadnja 4 tjedna.</p>
+    ${seesAll() ? `<h2>Izvoz</h2><div class="btns"><button class="btn ghost" data-act="izvoz" data-v="svi">Svi sportaši u Excel</button><button class="btn ghost" data-act="izvoz" data-v="probni">Probna djeca u Excel</button></div>
+    <p class="muted" style="font-size:14px;margin:8px 0 0">Datoteke sadrže OIB-e i kontakte. Dijelite ih samo unutar uprave i obrišite kad više ne trebaju.</p>` : ''}`;
 }
 
 function vGroup(gid) {
@@ -286,10 +286,10 @@ function vMember(cid) {
     ${ms.filter(m => m.status === 'Probni').map(m => { const r = pendingReg(cid); return r
       ? `<div class="banner"><span><b>Zahtjev za registraciju poslan</b><br><span class="muted" style="font-size:14px">${esc(fmt(r.poslano.slice(0, 10)))} · čeka upis u Som Sport</span></span></div>`
       : !canCoach(m.grupa) ? '' : `<div class="banner"><span><b>${trialTxt(trialCount(cid, m.grupa))}</b><br><span class="muted" style="font-size:14px">Kad dijete nastavlja trenirati, ispunite zahtjev za registraciju.</span></span><button class="btn red sm" data-go="registracija-${cid.toLowerCase()}">Ispuni registraciju</button></div>`; }).join('')}
-    <div class="sec" style="margin-top:14px">${ms.map(m => `<div class="memb"><span><b>${esc(grupa(m.grupa).naziv)}</b><br><span class="muted" style="font-size:14px">${m.od ? `od ${esc(fmt(m.od))}` : 'datum početka nije upisan'}${m.status === 'Probni' ? ` · ${trialTxt(trialCount(cid, m.grupa))}` : ''}</span></span><span style="display:flex;gap:10px;align-items:center">${badge(m.status)}${canCoach(m.grupa) ? `<button class="btn ghost sm" data-act="status" data-c="${cid}" data-g="${m.grupa}">Promijeni</button>` : ''}</span></div>${isAdmin() && !['Ispisan', 'Nije nastavio'].includes(m.status) ? `<div class="btns" style="margin:0 0 10px"><button class="btn ghost sm" data-act="move" data-c="${cid}" data-g="${m.grupa}">Promijeni trening grupu</button></div>` : ''}`).join('')}</div>
+    <div class="sec" style="margin-top:14px">${ms.map(m => `<div class="memb"><span><b>${esc(grupa(m.grupa).naziv)}</b><br><span class="muted" style="font-size:14px">${m.od ? `od ${esc(fmt(m.od))}` : 'datum početka nije upisan'}${m.status === 'Probni' ? ` · ${trialTxt(trialCount(cid, m.grupa))}` : ''}</span></span><span style="display:flex;gap:10px;align-items:center">${badge(m.status)}${canCoach(m.grupa) ? `<button class="btn ghost sm" data-act="status" data-c="${cid}" data-g="${m.grupa}">Promijeni</button>` : ''}</span></div>${isAdmin() && !['Ispisan', 'Nije nastavio'].includes(m.status) ? `<div class="btns" style="margin:12px 0"><button class="btn ghost sm" data-act="move" data-c="${cid}" data-g="${m.grupa}">Promijeni trening grupu</button></div>` : ''}`).join('')}</div>
     <div class="sec"><h2>Dolasci</h2>
       ${rpMoje.length ? '' : `<p class="muted" style="margin:0">${pct === null ? 'Nema treninga u zadnja 4 tjedna.' : `${pct}% u zadnja 4 tjedna · zadnjih ${last.length} treninga:`}</p>
-      <div class="dots">${last.map(d => `<i class="${d.p ? 'y' : ''}" title="${esc(fmtDay(d.t.datum))}: ${d.p ? 'prisutan' : 'odsutan'}"></i>`).join('')}</div>`}
+      <div class="dots"${last.length ? ` role="img" aria-label="Prisutan na ${last.filter(d => d.p).length} od zadnjih ${last.length} treninga"` : ''}>${last.map(d => `<i class="${d.p ? 'y' : ''}" title="${esc(fmtDay(d.t.datum))}: ${d.p ? 'prisutan' : 'odsutan'}"></i>`).join('')}</div>`}
       ${drugi.length ? `<p style="margin:10px 0 0">S drugim grupama: ${drugi.length} ${plural(drugi.length, 'trening', 'treninga', 'treninga')}<br><span class="muted" style="font-size:14px">${esc(drugi.slice(0, 6).map(d => `${fmtDay(d.t.datum)} ${kratkoG(d.t.grupa)}`).join(' · '))}</span></p>` : rpMoje.length ? '<p class="muted" style="margin:0">Još nije bio na treningu ove grupe.</p>' : ''}</div>
     <div class="sec"><h2>Roditelj</h2><dl class="fields">${fl('Ime', c.roditelj)}${fl('Telefon', c.tel ? `<a href="tel:${esc(c.tel.replace(/\s/g, ''))}">${esc(c.tel)}</a>` : '—', true)}${fl('Email', c.email)}${c.k2ime || c.k2tel ? fl('Drugi kontakt', [c.k2ime, c.k2tel, c.k2email].filter(Boolean).join(' · ')) : ''}</dl></div>
     <div class="sec"><h2>Zdravlje</h2><dl class="fields">${fl('Liječnički vrijedi do', lijTxt, true)}${fl('Visina', c.vis ? c.vis + ' cm' : '')}${fl('Težina', c.tez ? c.tez + ' kg' : '')}${fl('Veličina dresa', c.vel)}</dl></div>
@@ -697,8 +697,9 @@ const go = to => { if (to.startsWith('registracija-')) regOd = /^(registracije|z
 
 /* ---------- Dijalozi ---------- */
 const bg = $('#sheet-bg'), sheet = $('#sheet');
-const openSheet = html => { $('#toast').hidden = true; sheet.innerHTML = html; bg.hidden = false; const f = sheet.querySelector('input,button'); (f?.closest('.datum') ? sheet : f)?.focus(); };
-const closeSheet = () => { bg.hidden = true; sheet.innerHTML = ''; };
+let odakle = null; // element koji je otvorio dijalog; nakon zatvaranja fokus se vraća na njega
+const openSheet = html => { $('#toast').hidden = true; if (bg.hidden) odakle = document.activeElement; sheet.innerHTML = html; sheet.setAttribute('aria-label', sheet.querySelector('h3')?.textContent || 'Dijalog'); bg.hidden = false; $('#app').inert = true; const f = sheet.querySelector('input,button'); (f?.closest('.datum') ? sheet : f)?.focus(); };
+const closeSheet = () => { if (bg.hidden) return; bg.hidden = true; sheet.innerHTML = ''; $('#app').inert = false; if (odakle?.isConnected) odakle.focus({ preventScroll: true }); odakle = null; };
 let toastT;
 const toast = (msg, ms) => { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || Math.max(4200, msg.length * 65)); };
 
@@ -949,6 +950,18 @@ function showUser() {
 }
 
 /* ---------- Događaji ---------- */
+// Filtri ponovno iscrtaju cijeli prikaz, pa se nakon toga vraćaju pomak trake i fokus na odabrani filtar.
+const FILTRI = ['filter', 'efilter', 'rfilter', 'lfilter', 'mode'];
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el || !FILTRI.includes(el.dataset.act) || !el.closest('.chips,.seg')) return;
+  const x = el.closest('.chips')?.scrollLeft || 0, k = el.dataset.f || el.dataset.m, a = el.dataset.act;
+  requestAnimationFrame(() => {
+    const t = $('.chips'), n = $(`[data-act="${a}"][data-${el.dataset.f ? 'f' : 'm'}="${k}"]`);
+    if (t) t.scrollLeft = x;
+    n?.focus({ preventScroll: true });
+  });
+}, true);
 document.addEventListener('click', e => {
   document.querySelectorAll('details.multi[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; });
   const el = e.target.closest('[data-go],[data-act]');
