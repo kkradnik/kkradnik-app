@@ -59,7 +59,7 @@ Svaka promjena statusa ide svim administratorima i na adresu iz `POSTAVKE.KLUB_M
 
 1. **Google Cloud** (klupski račun): Google Auth Platform → Clients → Create client → Web application. Pod *Authorized redirect URIs* upisati `https://app.kkradnik.hr/`. Client ID je upisan u `js/config.js` i `posluzitelj/Kod.gs`. Client secret se ne koristi.
 2. **Apps Script** (klupski račun): u tablici Proširenja → Apps Script, zalijepiti `Kod.gs`, spremiti i pokrenuti `postavi`. Funkcija provjeri listove i stupce, postavi vremensku zonu, zaključa strukturu, doda stupce koji nedostaju, napravi mapu za ispričnice, uključi tjednu kopiju baze i u zapisnik ispiše tko sve može otvoriti tablicu.
-3. **Objava**: Deploy → New deployment → Web app, *Execute as: Me*, *Who has access: Anyone*. Adresa koja završava na `/exec` ide u `js/config.js`.
+3. **Objava**: Deploy → New deployment → Web app, *Execute as: Me*, *Who has access: Anyone*. Adresa koja završava na `/exec` upisana je u `js/config.js`. Sve se radi pod klupskim računom: pokretanje `postavi` ili objava pod drugim računom slala bi obavijesti i spremala kopije s tog računa.
 4. **GitHub Pages**: Settings → Pages → Deploy from a branch → `main`, `/ (root)`, zatim Custom domain `app.kkradnik.hr`. Tek nakon toga u DNS dodati CNAME `app` → `kkradnik.github.io` i na kraju uključiti *Enforce HTTPS*.
 
 ## Promjena poslužitelja
