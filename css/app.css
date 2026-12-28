@@ -198,3 +198,14 @@ input[disabled],select[disabled]{background:var(--card);color:var(--mut)}
 .koraci li{margin-bottom:8px}
 .pick[disabled]{cursor:default}
 .fields a{color:var(--ink)}
+.datum{position:relative;display:block}
+.datum>input{padding-right:52px}
+.kal{position:absolute;top:0;right:0;bottom:0;width:48px;display:grid;place-items:center;overflow:hidden;border-radius:0 10px 10px 0;color:var(--mut)}
+.kal[hidden]{display:none}
+.kal svg{width:22px;height:22px}
+.kal input{position:absolute;inset:0;width:100%;height:100%;min-height:0;padding:0;border:0;opacity:0;cursor:pointer}
+.kal input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;cursor:pointer}
+.kal:hover{color:var(--ink)}
+.att small[hidden]{display:none}
+.sheet:focus{outline:none}
+.pickl,.sheet,.multi-l{scrollbar-color:var(--grey) transparent}

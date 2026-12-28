@@ -5,7 +5,8 @@ import { db, user, setUser, index } from './state.js';
 import * as server from './server.js';
 import * as demo from './demo.js';
 import { podaci, tekst } from './ispricnica.js';
-import { izvozClanova, izvozProbnih } from './izvoz.js';
+import { izvozClanova, izvozProbnih, izvozDolazaka } from './izvoz.js';
+import { datumPolje, postaviDatum } from './datum.js';
 import { PREMJESTEN, aktivno, placa, poPravilu, redoslijed, rodbina } from './obitelj.js';
 
 const api = LIVE ? server.api : demo.api;
@@ -79,9 +80,11 @@ function lijStanje() {
 }
 const djece = n => `${n} ${plural(n, 'sportašu', 'sportaša', 'sportaša')}`;
 function lijTekst(s) {
-  if (s.skupno) return s.rok ? `Većini ističe do ${fmt(s.rok)} Vrijeme je za dogovor s poliklinikom.` : 'Većini je pregled istekao. Vrijeme je za dogovor s poliklinikom.';
+  const dogovor = seesAll() ? ' Vrijeme je za dogovor s poliklinikom.' : '';
+  if (s.skupno) return (s.rok ? `Većini ističe do ${fmt(s.rok)}` : 'Većini je pregled istekao.') + dogovor;
   return s.istekao.length ? `Istekao: ${djece(s.istekao.length)}` : s.istice.length ? `Uskoro ističe: ${djece(s.istice.length)}` : '';
 }
+// Trener samo vidi do kada pregledi vrijede; dogovor i upis rade uprava i administrator.
 const lijRed = () => { const t = lijTekst(lijStanje()); return t ? row('lijecnicki', 'Liječnički pregledi', esc(t)) : ''; };
 function alerts() {
   const out = { izostanci: [], probni: [] };
@@ -257,6 +260,7 @@ function vTrainings(gid) {
   const mj = new Map();
   for (const t of trainingsOf(gid)) { const k = t.datum.slice(0, 7); if (!mj.has(k)) mj.set(k, []); mj.get(k).push(t); }
   view.innerHTML = `${back('grupa-' + gid.toLowerCase(), g.kratko)}<h1>Popis treninga</h1><p class="meta">${esc(g.naziv)}</p>
+    ${seesAll() && mj.size ? `<div class="btns"><button class="btn ghost" data-act="izvoztr" data-g="${gid}">Izvezi dolaske u Excel</button></div>` : ''}
     ${mj.size ? [...mj].map(([k, ts]) => `<h2>${MJ[+k.slice(5) - 1]} ${k.slice(0, 4)}. <span class="muted" style="font-size:20px">${ts.length}</span></h2><ul class="list">${ts.map(t => row('trening-' + t.id.toLowerCase(), esc(fmtDay(t.datum)), esc(zbrojTxt(t.id)))).join('')}</ul>`).join('') : '<p class="empty">Još nema treninga.</p>'}`;
 }
 
@@ -298,6 +302,7 @@ function vMember(cid) {
     <div class="sec"><h2>Povijest statusa</h2>${hist.length ? `<ul class="list">${hist.map(p => `<li class="row" style="min-height:0"><span class="t"><b>${esc(p.stari || 'novo')} → ${esc(p.novi)}</b><small>${esc(fmt(p.vrijeme.slice(0, 10)))} · ${esc(userName(p.tko))}${p.nap ? ' · ' + esc(p.nap) : ''}</small></span></li>`).join('')}</ul>` : '<p class="empty">Bez promjena od uvoza podataka.</p>'}</div>`;
 }
 
+const attOpis = (id, small, gid) => { const jos = tmp.datum && istiDan(id, tmp.datum, gid); return [small, jos && `isti dan i na treningu ${jos}`].filter(Boolean).join(' · '); };
 let tmp = null; // stanje otvorenog treninga: p = članovi grupe, g = gosti po RP-u
 const brojac = () => { const n = Object.values(tmp.p).filter(Boolean).length, g = Object.values(tmp.g).filter(Boolean).length; return `${n} / ${Object.keys(tmp.p).length}${g ? ` +${g}` : ''}`; };
 const K_SKICA = 'kkr_trening';
@@ -320,17 +325,17 @@ function vTraining(key) {
     const sk = mem.get(K_SKICA); // nespremljeno označavanje, npr. ako je mobitel zatvorio aplikaciju
     if (mogu && sk?.key === key && sk.dan === TODAY && sk.tko === user.email) { tmp.datum = sk.datum; tmp.p = { ...tmp.p, ...Object.fromEntries(Object.entries(sk.p).filter(([c]) => c in tmp.p)) }; tmp.g = { ...tmp.g, ...Object.fromEntries(Object.entries(sk.g || {}).filter(([c]) => c in tmp.g)) }; tmp.vraceno = true; }
   }
-  const osoba = (id, c, small) => { const jos = istiDan(id, tmp.datum, g.id), t2 = [small, jos && `isti dan i na treningu ${jos}`].filter(Boolean).join(' · ');
-    return `<button class="att" data-act="toggle" data-c="${id}" aria-pressed="${!!(tmp.p[id] ?? tmp.g[id])}"${mogu ? '' : ' disabled'}><span class="tick" aria-hidden="true"></span><span class="t"><b>${esc(punoIme(c))}</b>${t2 ? `<small>${esc(t2)}</small>` : ''}</span></button>`; };
+  const osoba = (id, c, small) => { const t2 = attOpis(id, small, g.id);
+    return `<button class="att" data-act="toggle" data-c="${id}" aria-pressed="${!!(tmp.p[id] ?? tmp.g[id])}"${mogu ? '' : ' disabled'}><span class="tick" aria-hidden="true"></span><span class="t"><b>${esc(punoIme(c))}</b><small data-s="${esc(small)}"${t2 ? '' : ' hidden'}>${esc(t2)}</small></span></button>`; };
   view.innerHTML = `
     ${t.id && key.startsWith('t') ? back('treninzi-' + g.id.toLowerCase(), 'Popis treninga') : back('grupa-' + g.id.toLowerCase(), g.kratko)}
     <h1>${t.id ? 'Trening' : 'Novi trening'}</h1>
     <p class="meta">${esc(g.naziv)}</p>
     ${tmp.vraceno ? '<div class="banner"><span>Vraćeno je vaše zadnje označavanje koje nije bilo spremljeno.</span></div>' : ''}
-    <label for="trening-datum">Datum</label><input id="trening-datum" type="date" value="${esc(tmp.datum)}" max="${TODAY}"${mogu ? '' : ' disabled'}>
+    <label for="trening-datum-t">Datum</label>${datumPolje('trening-datum', tmp.datum, { max: TODAY, dis: !mogu })}
     ${mogu ? `<div class="btns" style="margin-top:12px"><button class="btn ghost" data-act="allin">Svi prisutni</button><button class="btn ghost" data-act="allout">Poništi</button><button class="btn ghost" data-act="trial" data-g="${g.id}" data-from="trening">Dodaj probno dijete</button></div>` : ''}
     <div style="margin-top:8px">${ms.map(m => osoba(m.clan, m.c, m.status === 'Probni' ? `Probni · ${trialCount(m.clan, g.id)}. od ${db.postavke.probni}` : '')).join('')}</div>
-    ${gosti.length ? `<details class="gosti"${gosti.some(x => tmp.g[x.c.id]) ? ' open' : ''}><summary>Po RP-u iz drugih grupa (${gosti.length})</summary><p class="muted" style="font-size:14px;margin:4px 0">Označite samo tko je došao. Tko nije označen, ne vodi se kao odsutan.</p>${gosti.map(x => osoba(x.c.id, x.c, x.m ? `član grupe ${kratkoG(x.m.grupa)}` : '')).join('')}</details>` : ''}
+    ${gosti.length ? `<details class="gosti" open><summary>Po RP-u iz drugih grupa (${gosti.length})</summary><p class="muted" style="font-size:14px;margin:4px 0">Označite samo tko je došao. Tko nije označen, ne vodi se kao odsutan.</p>${gosti.map(x => osoba(x.c.id, x.c, x.m ? `član grupe ${kratkoG(x.m.grupa)}` : '')).join('')}</details>` : ''}
     ${bivsi ? `<p class="muted" style="font-size:14px">Na ovom treningu upisano je još ${bivsi} djece koja više nisu u grupi.</p>` : ''}
     <div class="bar-save"><span class="num" id="cnt">${brojac()}</span>${mogu ? `<button class="btn red" data-act="savetr" data-t="${esc(t.id)}" data-g="${g.id}">Spremi dolaske</button>` : ''}</div>`;
 }
@@ -394,7 +399,7 @@ const F_EXTRA = [['lij', 'Liječnički vrijedi do', 0, 'date'], ['vis', 'Visina 
   ['reg', 'Registracijska iskaznica'], ['rp', 'RP obrazac: prijavljen za grupe', 0, 'grupe'], ['nap', 'Napomena', 0, 'area']];
 function input([k, l, req, t], c, useReq = true) {
   const v = c[k] ?? '', id = 'f-' + k, rq = req && useReq;
-  const lab = `<label for="${id}">${l}${rq ? ' <span class="req-mark">*</span>' : ''}</label>`;
+  const lab = `<label for="${t === 'date' ? id + '-t' : id}">${l}${rq ? ' <span class="req-mark">*</span>' : ''}</label>`;
   const sel = opts => `<div>${lab}<select id="${id}"${rq ? ' required' : ''}><option value=""></option>${opts.map(([o, n]) => `<option value="${o}"${o === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`;
   if (t === 'spol') return sel([['M', 'Muško'], ['Ž', 'Žensko']]);
   if (t === 'grupe') { // padajući izbornik s više odabira
@@ -402,8 +407,9 @@ function input([k, l, req, t], c, useReq = true) {
     return `<div><span class="lbl" id="l-${id}">${l}</span><details class="multi" id="${id}" aria-labelledby="l-${id}"><summary>${esc(rpTxt(c)) || 'Nije prijavljen'}</summary><div class="multi-l">${db.rpGrupe.map(g => `<label><input type="checkbox" value="${g.id}"${ids.includes(g.id) ? ' checked' : ''}> ${esc(g.naziv)}</label>`).join('')}</div></details></div>`;
   }
   if (t === 'area') return `<div class="full">${lab}<textarea id="${id}">${esc(v)}</textarea></div>`;
-  const type = { date: 'date', tel: 'tel', email: 'email', num: 'number' }[t] || 'text';
-  return `<div>${lab}<input id="${id}" type="${type}" value="${esc(v)}"${rq ? ' required' : ''}${t === 'oib' ? ' inputmode="numeric" maxlength="11" pattern="\\d{11}" title="11 znamenki"' : ''}${k === 'dob' ? ` max="${TODAY}"` : ''} autocomplete="off"></div>`;
+  if (t === 'date') return `<div>${lab}${datumPolje(id, v, { req: rq, max: k === 'dob' ? TODAY : '' })}</div>`;
+  const type = { tel: 'tel', email: 'email', num: 'number' }[t] || 'text';
+  return `<div>${lab}<input id="${id}" type="${type}" value="${esc(v)}"${rq ? ' required' : ''}${t === 'oib' ? ' inputmode="numeric" maxlength="11" pattern="\\d{11}" title="11 znamenki"' : ''} autocomplete="off"></div>`;
 }
 const readNum = f => { for (const k of ['vis', 'tez']) if (k in f) f[k] = f[k] === '' ? '' : +f[k]; return f; };
 const changed = (f, c) => Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== (c[k] ?? ''))); // šalje se samo ono što je promijenjeno
@@ -435,7 +441,7 @@ function vRegForm(cid) {
 function vEdit(cid) {
   const c = clan(cid), m = c && db.clanstva.find(x => x.clan === cid && myGroups().some(g => g.id === x.grupa));
   if (!c || !m || !canEdit(m.grupa)) return vNotFound();
-  const fs = user.uloga === 'Uprava' ? F_EXTRA : [...F_REG, ...F_EXTRA];
+  const fs = user.uloga === 'Uprava' ? F_EXTRA : [...F_REG, ...F_EXTRA].filter(f => seesAll() || f[0] !== 'lij'); // liječnički upisuju uprava i administrator
   view.innerHTML = `${back('clan-' + cid.toLowerCase(), c.ime + ' ' + c.prezime)}
     <h1>Uredi podatke</h1>
     <p class="meta">Promjene vide svi koji imaju pristup ovom djetetu. Status se mijenja na kartici djeteta.</p>
@@ -505,16 +511,17 @@ function vMedical() {
   view.innerHTML = `${back('upozorenja', 'Upozorenja')}<h1>Liječnički pregledi</h1>
     <p class="meta">Važeći pregled danas ima ${s.vazi.length + s.istice.length} od ${sve} sportaša.</p>
     <div class="lij-traka" aria-hidden="true">${dio('vazi', 'l-v')}${dio('istice', 'l-u')}${dio('istekao', s.skupno ? 'l-t' : 'l-i')}</div>
-    <div class="note">${s.skupno ? `<b>${esc(lijTekst(s))}</b><br>Dok većina ne obavi pregled, uz pojedinu djecu nema crvenih oznaka. Kad ga većina obavi, crveno su označeni samo oni koji još trebaju otići samostalno.`
+    <div class="note">${s.skupno ? `<b>${esc(lijTekst(s))}</b><br>Dok većina ne obavi pregled, uz pojedinu djecu nema crvenih oznaka. Kad ga većina obavi, crveno su označeni samo oni koji još trebaju otići samostalno.${seesAll() ? '' : ' Datume upisuju uprava i administrator.'}`
       : s.istekao.length ? '<b>Većina ima važeći pregled.</b><br>Sportaši pod „Istekao” trebaju otići na pregled samostalno.' : '<b>Nema isteklih pregleda.</b>'}
-      ${user.uloga ? '<div class="btns"><button class="btn red" data-act="medical">Upiši skupni pregled</button></div>' : ''}</div>
+      ${seesAll() ? '<div class="btns"><button class="btn red" data-act="medical">Upiši skupni pregled</button></div>' : ''}</div>
     <div class="chips" role="group" aria-label="Filtar pregleda">${Object.keys(L).map(k => `<button class="pill" data-act="lfilter" data-f="${k}" aria-pressed="${k === f}">${L[k]} (${s[k].length})</button>`).join('')}</div>
     ${s[f].length ? `<ul class="list">${s[f].map(({ c, m }) => row('clan-' + c.id.toLowerCase(), esc(punoIme(c)), esc(`${kratkoG(m.grupa)}${c.lij ? ` · vrijedi do ${fmt(c.lij)}` : ''}`))).join('')}</ul>` : '<p class="empty">Nema sportaša u ovoj skupini.</p>'}`;
 }
 function sheetMedical() {
+  if (!seesAll()) return;
   ePick = new Map();
   openSheet(`<h3>Skupni liječnički pregled</h3><p class="meta" style="margin-top:-6px">Označite sve koji su bili na pregledu. Isti datum upisuje se svima.</p><form id="f-med">
-    <label for="md-datum">Pregled vrijedi do</label><input id="md-datum" type="date" required min="${TODAY}" value="${iso(addDays(today, 365))}">
+    <label for="md-datum-t">Pregled vrijedi do</label>${datumPolje('md-datum', iso(addDays(today, 365)), { min: TODAY, req: true })}
     ${birac(myGroups(), g => membersOf(g.id).filter(m => aktivno(m) || m.status === 'Pauza').map(m => ({ c: m.c, opis: m.c.lij ? `sada vrijedi do ${fmt(m.c.lij)}` : 'nije upisan' })))}
     <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Upiši svima</button></div></form>`);
   syncPick();
@@ -614,7 +621,7 @@ function vMore() {
       ${isAdmin() ? row('korisnici', 'Korisnici i uloge', `${db.korisnici.length} ${db.korisnici.length === 1 ? 'korisnik' : 'korisnika'}`) : ''}
       ${seesAll() ? row('clanarine', 'Članarine i obitelji', (n => n ? `${n} djece treba razvrstati` : 'Sva djeca su razvrstana')(db.clanarine.filter(f => f.red === '' && !f.obitelj && f.izuzece === '' && placa(f.clan)).length)) : ''}
       ${isAdmin() ? row('sezona', 'Promjena grupa i nova sezona', 'Premještaj sportaša, završetak sezone') : ''}
-      ${row('lijecnicki', 'Liječnički pregledi', 'Pregled stanja i skupni upis')}
+      ${row('lijecnicki', 'Liječnički pregledi', seesAll() ? 'Pregled stanja i skupni upis' : 'Do kada vrijede pregledi vaših sportaša')}
       ${seesAll() ? row('promjene', 'Dnevnik promjena statusa', `${db.promjene.length} zapisa`) : ''}
       ${seesAll() ? row('postavke', 'Pravila kluba', 'Članarina i probno razdoblje') : ''}
     </ul>
@@ -690,7 +697,7 @@ const go = to => { if (to.startsWith('registracija-')) regOd = /^(registracije|z
 
 /* ---------- Dijalozi ---------- */
 const bg = $('#sheet-bg'), sheet = $('#sheet');
-const openSheet = html => { $('#toast').hidden = true; sheet.innerHTML = html; bg.hidden = false; sheet.querySelector('input,button')?.focus(); };
+const openSheet = html => { $('#toast').hidden = true; sheet.innerHTML = html; bg.hidden = false; const f = sheet.querySelector('input,button'); (f?.closest('.datum') ? sheet : f)?.focus(); };
 const closeSheet = () => { bg.hidden = true; sheet.innerHTML = ''; };
 let toastT;
 const toast = (msg, ms) => { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || Math.max(4200, msg.length * 65)); };
@@ -808,7 +815,7 @@ function sheetExcuse() {
   ePick = new Map();
   const used = [...new Set(db.ispricnice.filter(r => r.trener === user.email).map(r => r.razlog).reverse())].slice(0, 3);
   openSheet(`<h3>Zahtjev za ispričnicu</h3><form id="f-exc">
-    <label for="e-datum">Datum izostanka s nastave</label><input id="e-datum" type="date" required value="${iso(nextWeekday(today, 1))}">
+    <label for="e-datum-t">Datum izostanka s nastave</label>${datumPolje('e-datum', iso(nextWeekday(today, 1)), { req: true })}
     <label for="e-razlog">Izostanak s nastave zbog…</label><textarea id="e-razlog" required maxlength="220" placeholder="npr. ${RAZLOG_PRIMJER}"></textarea>
     ${used.length ? `<div class="pills" style="margin-top:8px">${used.map(u => `<button type="button" class="pill dugi" data-act="reason">${esc(u)}</button>`).join('')}</div>` : ''}
     ${birac(myGroups(), g => membersOf(g.id).filter(m => ['Aktivan', 'Probni'].includes(m.status)).map(m => ({ c: m.c })), g => poRpu(g.id).map(x => ({ c: x.c, opis: `član grupe ${kratkoG(x.m.grupa)}` })))}
@@ -884,9 +891,39 @@ const POMOC = { clan, rp: rpTxt, clanarina: cid => placa(cid) ? fee(cid) : { ...
 function izvezi(v) {
   if (!seesAll()) return;
   const { file, broj } = v === 'probni' ? izvozProbnih(POMOC) : izvozClanova(v === 'svi' ? '' : v, POMOC);
+  predajExcel(file, `${broj} ${plural(broj, 'dijete', 'djece', 'djece')}`);
+}
+function predajExcel(file, sto) {
   if (matchMedia('(pointer: coarse)').matches && canShare(file)) return shareFile(file);
   saveFile(file);
-  toast(`Izvezeno: ${broj} ${plural(broj, 'dijete', 'djece', 'djece')}. Datoteka je u preuzimanjima.`);
+  toast(`Izvezeno: ${sto}. Datoteka je u preuzimanjima.`);
+}
+// Dolasci jedne grupe u odabranom razdoblju
+const RAZDOBLJA = { ovaj: 'Ovaj mjesec', prosli: 'Prošli mjesec', sezona: 'Cijela sezona' };
+const prviDan = pomak => iso(new Date(today.getFullYear(), today.getMonth() + pomak, 1));
+const razdoblje = (v, prvi) => v === 'ovaj' ? [prviDan(0), TODAY] : v === 'prosli' ? [prviDan(-1), iso(new Date(today.getFullYear(), today.getMonth(), 0))] : [prvi, TODAY];
+const uRazdoblju = gid => trainingsOf(gid).filter(t => t.datum >= $('#tr-od').value && t.datum <= $('#tr-do').value);
+function sheetTreninzi(gid) {
+  if (!seesAll()) return;
+  const ts = trainingsOf(gid), prvi = ts.at(-1).datum, v = ts[0].datum >= prviDan(0) ? 'ovaj' : ts[0].datum >= prviDan(-1) ? 'prosli' : 'sezona', [od, do_] = razdoblje(v, prvi);
+  openSheet(`<h3>Dolasci u Excel</h3><p class="meta" style="margin-top:-6px">${esc(grupa(gid).naziv)}</p><form id="f-tr" data-g="${gid}">
+    <div class="pills" role="group" aria-label="Razdoblje" style="margin-top:14px">${Object.entries(RAZDOBLJA).map(([k, n]) => `<button type="button" class="pill" data-act="razdoblje" data-v="${k}" aria-pressed="${k === v}">${n}</button>`).join('')}</div>
+    <div class="form"><div><label for="tr-od-t">Od</label>${datumPolje('tr-od', od, { max: TODAY, req: true })}</div><div><label for="tr-do-t">Do</label>${datumPolje('tr-do', do_, { max: TODAY, req: true })}</div></div>
+    <p class="muted" id="tr-broj" role="status" style="margin:12px 0 0"></p>
+    <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Izvezi</button></div></form>`);
+  brojTreninga();
+  onSubmit('#f-tr', async () => {
+    const n = uRazdoblju(gid).length, a = $('#tr-od').value, b = $('#tr-do').value;
+    if (!n) return toast('U tom razdoblju nema treninga.');
+    const izvoz = izvozDolazaka(gid, a, b, { ...POMOC, plural, ime: userName, gost: jeGost, treninzi: trainingsOf, dolasci: attendance });
+    if (!izvoz) return toast('U tom razdoblju nema zabilježenih dolazaka.');
+    closeSheet(); predajExcel(izvoz.file, `${n} ${plural(n, 'trening', 'treninga', 'treninga')}`);
+  });
+}
+function brojTreninga() {
+  const gid = $('#f-tr').dataset.g, od = $('#tr-od').value, do_ = $('#tr-do').value, prvi = trainingsOf(gid).at(-1).datum, n = uRazdoblju(gid).length;
+  $('#tr-broj').textContent = !od || !do_ ? 'Upišite oba datuma.' : od > do_ ? 'Datum „Od” mora biti prije datuma „Do”.' : `${n} ${plural(n, 'trening', 'treninga', 'treninga')} u razdoblju`;
+  sheet.querySelectorAll('[data-act=razdoblje]').forEach(b => { const [x, y] = razdoblje(b.dataset.v, prvi); b.setAttribute('aria-pressed', x === od && y === do_); });
 }
 
 let pdfFile = null;
@@ -963,10 +1000,10 @@ document.addEventListener('click', e => {
     });
   }
   else if (a === 'toggle') { const id = el.dataset.c, o = id in tmp.p ? tmp.p : tmp.g; o[id] = !o[id]; skica(); el.setAttribute('aria-pressed', o[id]); $('#cnt').textContent = brojac(); }
-  else if (a === 'allin' || a === 'allout') { for (const k in tmp.p) tmp.p[k] = a === 'allin'; skica(); render(); }
+  else if (a === 'allin' || a === 'allout') { for (const k in tmp.p) tmp.p[k] = a === 'allin'; if (a === 'allout') for (const k in tmp.g) tmp.g[k] = false; skica(); render(); }
   else if (a === 'savetr') {
     const datum = $('#trening-datum').value;
-    if (!datum || datum > TODAY) return toast('Odaberite datum treninga. Datum ne može biti u budućnosti.');
+    if (!datum || datum > TODAY) return toast('Upišite datum treninga, npr. ' + fmt(TODAY) + ' Datum ne može biti u budućnosti.');
     busy(el, async () => {
       const bilo = new Set(el.dataset.t ? attendance(el.dataset.t).map(d => d.c) : []);
       await api.saveTraining({ id: el.dataset.t, datum, grupa: el.dataset.g }, [...Object.entries(tmp.p), ...Object.entries(tmp.g).filter(([c, p]) => p || bilo.has(c))]);
@@ -980,6 +1017,8 @@ document.addEventListener('click', e => {
   else if (a === 'savepdf') saveFile(pdfFile);
   else if (a === 'sharepdf') shareFile(pdfFile);
   else if (a === 'izvoz') izvezi(el.dataset.v);
+  else if (a === 'izvoztr') sheetTreninzi(el.dataset.g);
+  else if (a === 'razdoblje') { const [od, do_] = razdoblje(el.dataset.v, trainingsOf($('#f-tr').dataset.g).at(-1).datum); postaviDatum('tr-od', od); postaviDatum('tr-do', do_); }
   else if (a === 'fee') sheetFee(el.dataset.c);
   else if (a === 'move') sheetMove(el.dataset.c, el.dataset.g);
   else if (a === 'medical') sheetMedical();
@@ -1002,10 +1041,18 @@ document.addEventListener('input', e => {
   if (e.target.id === 'isp-grupa') { eGrupa = e.target.value; render(); $('#isp-grupa').focus(); }
   if (e.target.id === 's-iz') { sIz = e.target.value; sPick = new Set(); render(); }
   if (e.target.id === 's-u') { sU = e.target.value; $('#s-gumb').textContent = sGumb(); }
-  if (e.target.id === 'e-razlog' || e.target.id === 'e-datum') excusePreview();
+  if (e.target.id === 'e-razlog') excusePreview();
   const multi = e.target.closest?.('details.multi');
   if (multi) multi.querySelector('summary').textContent = [...multi.querySelectorAll('input:checked')].map(i => db.rpGrupe.find(g => g.id === i.value).kratko).join(', ') || 'Nije prijavljen';
-  if (e.target.id === 'trening-datum' && tmp) { tmp.datum = e.target.value; skica(); if (Object.keys(tmp.g).length) { render(); $('#trening-datum').focus(); } }
+});
+document.addEventListener('change', e => {
+  if (e.target.id === 'e-datum') excusePreview();
+  if (e.target.id === 'tr-od' || e.target.id === 'tr-do') brojTreninga();
+  if (e.target.id === 'trening-datum' && tmp) {
+    tmp.datum = e.target.value; skica();
+    const gid = view.querySelector('[data-act=savetr]').dataset.g;
+    view.querySelectorAll('.att').forEach(b => { const s = b.querySelector('small'); s.textContent = attOpis(b.dataset.c, s.dataset.s, gid); s.hidden = !s.textContent; });
+  }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !bg.hidden) closeSheet(); });
 addEventListener('hashchange', () => { render(); $('#main').scrollTop = 0; });

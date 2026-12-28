@@ -43,6 +43,14 @@ Trener vidi i sportaše iz drugih grupa koji su na RP obrascu njegove grupe (tab
 
 Kod promjene grupe staro članstvo dobiva status *Premješten*, a novo se otvara u drugoj grupi, pa dolasci ostaju uz grupu u kojoj su zabilježeni. *Započni novu sezonu* sprema arhivu baze, prazni RP obrasce, mijenja sezonu i od tog dana učitava samo nove treninge.
 
+## Dolasci u Excel
+
+*Popis treninga → Izvezi dolaske u Excel* (administrator i uprava) izvozi jednu trening grupu za odabrano razdoblje od–do. List *Dolasci* je tablica sportaš × trening: ćelija sadrži 1 ili 0, a prikazuje se kao ✓ ili –, pa su zbrojevi i postotci formule. Prazna ćelija znači da sportaš tog dana nije bio na popisu grupe. Gosti po RP-u stoje ispod i ne ulaze u postotak. List *Treninzi* ima jedan redak po treningu s popisom odsutnih, a list *Po mjesecima* pojavljuje se kad razdoblje obuhvaća više mjeseci.
+
+## Liječnički pregledi i datumi
+
+Datum liječničkog upisuju samo administrator i uprava, skupno ili pojedinačno; trener ga vidi. Sva polja za datum idu redom dan, mjesec, godina (`js/datum.js`), neovisno o jeziku uređaja. U tablici je format `dd.mm.yyyy`.
+
 ## Obavijesti e-poštom
 
 Svaka promjena statusa ide svim administratorima i na adresu iz `POSTAVKE.KLUB_MAIL`. Zahtjevi idu administratorima, a odgovor na zahtjev treneru. Google s običnog računa dopušta 100 primatelja dnevno.

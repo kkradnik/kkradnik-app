@@ -67,6 +67,8 @@ var TABLICE = {
 // Polja koja trener ili administrator smije mijenjati na kartici djeteta
 var POLJA_CLANA = ['ime', 'prezime', 'rodjeno', 'oib', 'adresa', 'mjesto', 'drzava', 'gradRod', 'drzavaRod', 'dob', 'spol', 'skola',
   'roditelj', 'tel', 'email', 'k2ime', 'k2tel', 'k2email', 'lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'nap'];
+// Trener datum liječničkog samo vidi; upisuju ga administrator i uprava.
+var POLJA_TRENERA = POLJA_CLANA.filter(function (p) { return p !== 'lij'; });
 var POLJA_UPRAVE = ['lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'nap'];
 
 /* ---------- Ulaz ---------- */
@@ -684,19 +686,17 @@ function spremiPolja(c, o) {
 function urediClana(k, d) {
   var c = nadjiClana(d.clan), grupe = citaj('clanstva').filter(function (m) { return m.clan === c.id && m.status !== PREMJESTEN; }), dob = c.dob;
   trazi(vidiSve(k) || grupe.some(function (m) { return vodi(k, m.grupa); }));
-  spremiPolja(c, provjeriPolja(d.polja, k.uloga === 'Uprava' ? POLJA_UPRAVE : POLJA_CLANA));
+  spremiPolja(c, provjeriPolja(d.polja, k.uloga === 'Uprava' ? POLJA_UPRAVE : jeAdmin(k) ? POLJA_CLANA : POLJA_TRENERA));
   var cl = c.dob !== dob && redakClanarine(c.id).obitelj ? nakonStatusa([c.id]).redci : [];
   return { patch: { clanovi: [bez(c)], clanarine: vidiSve(k) ? cl : [] } };
 }
 
-// Skupni liječnički: isti datum za sve sportaše koji su bili na organiziranom pregledu
+// Skupni liječnički: isti datum za sve sportaše koji su bili na organiziranom pregledu (samo administrator i uprava)
 function upisiLijecnicki(k, d) {
+  trazi(vidiSve(k));
   var ids = Array.isArray(d.clanovi) ? d.clanovi : [];
   provjeri(jeDatum(d.datum) && d.datum >= danas() && Number(d.datum.slice(0, 4)) <= Number(danas().slice(0, 4)) + 3, 'Upišite datum do kojeg pregled vrijedi.');
   provjeri(ids.length > 0 && ids.length <= 300, 'Odaberite barem jednog sportaša.');
-  var smije = {};
-  citaj('clanstva').forEach(function (m) { if (m.status !== PREMJESTEN && (vidiSve(k) || vodi(k, m.grupa))) smije[m.clan] = 1; });
-  trazi(ids.every(function (c) { return smije[c]; }));
   return { patch: { clanovi: ids.map(nadjiClana).map(function (c) { promijeni('clanovi', c, { lij: d.datum }); return bez(c); }) } };
 }
 
@@ -766,7 +766,7 @@ function posaljiRegistraciju(k, d) {
   var c = nadjiClana(d.clan), m = nadjiClanstvo(d.clan, d.grupa);
   provjeri(m.status === 'Probni', 'Zahtjev se šalje samo za dijete na probnim treninzima.');
   provjeri(!citaj('registracije').some(function (r) { return r.clan === c.id && r.status === 'Poslano'; }), 'Zahtjev za ovo dijete već je poslan.');
-  var o = provjeriPolja(d.polja, POLJA_CLANA);
+  var o = provjeriPolja(d.polja, jeAdmin(k) ? POLJA_CLANA : POLJA_TRENERA);
   o.privola = 'DA'; // trener potvrđuje privolu u obrascu
   ['ime', 'prezime', 'oib', 'adresa', 'mjesto', 'drzava', 'dob', 'spol', 'roditelj', 'tel'].forEach(function (p) {
     provjeri((p in o ? o[p] : c[p]) !== '', 'Nedostaje obavezno polje: ' + TABLICE.clanovi.polja[p][0] + '.');
@@ -1108,7 +1108,7 @@ function postavi() {
   Object.keys(TABLICE).forEach(function (kl) {
     var l = list(kl); // javlja ako nedostaje list ili stupac
     Object.keys(l.polja).forEach(function (p) {
-      if (l.polja[p][1] === 't') l.sh.getRange(2, l.st[p] + 1, l.sh.getMaxRows() - 1, 1).setNumberFormat('@');
+      if (l.polja[p][1] === 't' || l.polja[p][1] === 'd') l.sh.getRange(2, l.st[p] + 1, l.sh.getMaxRows() - 1, 1).setNumberFormat(FORMAT_[l.polja[p][1]]);
     });
   });
 
