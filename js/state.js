@@ -18,6 +18,9 @@ export function index() {
     if (!poClanu.has(d.c)) poClanu.set(d.c, []);
     poClanu.get(d.c).push({ t, p: d.p });
   }
+  // Dolasci na treninge grupa koje korisnik ne vodi (npr. dijete iz U9 bilo je s M11)
+  for (const d of db.drugdje || []) { if (!poClanu.has(d.c)) poClanu.set(d.c, []); poClanu.get(d.c).push({ t: { id: '', datum: d.datum, grupa: d.grupa }, p: true }); }
+  const uGrupi = new Set(db.clanstva.map(m => m.clan + '|' + m.grupa));
   for (const a of poClanu.values()) a.sort((a, b) => b.t.datum.localeCompare(a.t.datum));
-  return (ix = { clan, grupa, tren, poGrupi, poTreningu, poClanu });
+  return (ix = { clan, grupa, tren, poGrupi, poTreningu, poClanu, uGrupi });
 }

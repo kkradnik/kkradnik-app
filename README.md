@@ -33,7 +33,15 @@ Polja predloška: `{{datum}}`, `{{dan izostanka}}`, `{{vašem učeniku}}`, `{{ko
 
 ## Članarina
 
-Redoslijed djeteta u obitelji i razlog izuzeća administrator upisuje na kartici djeteta (*Uredi članarinu*) ili u listu Članarine i izuzeća. Iznos računa formula prema pravilima u listu Postavke. Dogovoreni iznos upisuje se umjesto formule.
+Djeca iste obitelji imaju istu oznaku u stupcu *Obitelj* lista Članarine i izuzeća (O001, O002…). Najstarije aktivno dijete je prvo, a djeca koja su ispisana ili na pauzi ne broje se. Redoslijed se ponovno računa kod svake promjene statusa, datuma rođenja ili obitelji i svake noći. Iznos računa formula prema listu Postavke; izuzeće znači 0 €, a dogovoreni iznos upisuje se umjesto formule. Obitelji se slažu na ekranu *Više → Članarine i obitelji* ili na kartici djeteta.
+
+## Sportaši po RP-u
+
+Trener vidi i sportaše iz drugih grupa koji su na RP obrascu njegove grupe (tab *Po RP-u*). Na treningu se bilježe kao gosti: samo kad dođu, nikad kao odsutni, i ne ulaze u postotak grupe. Dva treninga istog dana u dvije grupe su dva zapisa. Za isti datum sportaš može imati samo jednu ispričnicu.
+
+## Promjena grupe i nova sezona
+
+Kod promjene grupe staro članstvo dobiva status *Premješten*, a novo se otvara u drugoj grupi, pa dolasci ostaju uz grupu u kojoj su zabilježeni. *Započni novu sezonu* sprema arhivu baze, prazni RP obrasce, mijenja sezonu i od tog dana učitava samo nove treninge.
 
 ## Obavijesti e-poštom
 

@@ -12,7 +12,7 @@ export const loggedIn = () => Boolean(token);
 export const forget = () => { token = null; mem.del(K_TOKEN); };
 const rand = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
 
-async function post(body, ms = 45000) {
+async function post(body, ms = 60000) {
   const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
   try {
     // text/plain: Apps Script ne odgovara na CORS pretprovjeru koju bi tražio application/json
@@ -76,6 +76,10 @@ export const api = {
   addTrial: async (grupa, c, trening) => (await call('dodajProbno', { grupa, ...c, trening })).id,
   updateMember: (clan, polja) => call('urediClana', { clan, polja }),
   updateFee: d => call('urediClanarinu', d),
+  linkFamily: (clanovi, obitelj) => call('poveziObitelj', { clanovi, obitelj }),
+  moveMembers: (clanovi, iz, u) => call('premjesti', { clanovi, iz, u }),
+  newSeason: async sezona => { await call('novaSezona', { sezona }); await refresh(); },
+  saveMedical: (datum, clanovi) => call('upisiLijecnicki', { datum, clanovi }),
   register: (clan, grupa, polja) => call('posaljiRegistraciju', { clan, grupa, polja, privola: true }),
   registered: id => call('registracijaUpisana', { id }),
   requestExcuse: (datum, razlog, izbor) => call('traziIspricnicu', { datum, razlog, izbor }),
