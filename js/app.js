@@ -947,6 +947,7 @@ function showUser() {
   $('#me').innerHTML = `<i>${esc(initials(user.ime))}</i><span><span class="full">${esc(user.ime)} · </span>${esc(user.uloga)}</span>`;
   $('#me').title = `${user.ime} (${user.email})`;
   $('#me').dataset.act = LIVE ? 'me' : 'switch';
+  if (LIVE) { $('#podnaslov').textContent = db.test ? 'TESTNA BAZA' : 'Križevci'; document.body.classList.toggle('testna', Boolean(db.test)); }
 }
 
 /* ---------- Događaji ---------- */

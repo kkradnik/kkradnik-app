@@ -257,3 +257,4 @@ button,a,summary,label{touch-action:manipulation;-webkit-tap-highlight-color:tra
   body:has(.wrap.wide) .top-in{max-width:1208px}
   .chips{margin-inline:0;padding-inline:0}
 }
+.testna #podnaslov{display:inline-block;background:var(--ink);color:#fff;font-weight:700;padding:1px 8px;border-radius:6px}

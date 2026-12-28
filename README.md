@@ -62,6 +62,16 @@ Svaka promjena statusa ide svim administratorima i na adresu iz `POSTAVKE.KLUB_M
 3. **Objava**: Deploy → New deployment → Web app, *Execute as: Me*, *Who has access: Anyone*. Adresa koja završava na `/exec` upisana je u `js/config.js`. Sve se radi pod klupskim računom: pokretanje `postavi` ili objava pod drugim računom slala bi obavijesti i spremala kopije s tog računa.
 4. **GitHub Pages**: Settings → Pages → Deploy from a branch → `main`, `/ (root)`, zatim Custom domain `app.kkradnik.hr`. Tek nakon toga u DNS dodati CNAME `app` → `kkradnik.github.io` i na kraju uključiti *Enforce HTTPS*.
 
+## Testna baza
+
+Za isprobavanje bez stvarnih podataka aplikacija se privremeno usmjeri na drugu tablicu. Klupska baza i njezin poslužitelj ostaju netaknuti.
+
+1. Pod klupskim računom napraviti novu, praznu Google tablicu, otvoriti Proširenja → Apps Script i zalijepiti `Kod.gs`.
+2. Umjesto `postavi` pokrenuti **`napraviTestnuBazu`**. Napravi listove, izmišljenu djecu i treninge, primjer predloška i mapu *KK Radnik - TEST*, a korisnike prepiše iz klupske baze. U tablici koja nije prazna javlja grešku i ne mijenja ništa.
+3. Objaviti kao Web app i novu adresu `/exec` upisati u `js/config.js`. Adresa klupske baze ostaje u komentaru pokraj nje.
+
+U testnoj bazi piše *TESTNA BAZA* u zaglavlju, obavijesti imaju oznaku *TEST* i ne idu na adresu kluba, a tjedne kopije se ne rade. Povratak: vratiti adresu klupske baze u `js/config.js` i obrisati mapu *KK Radnik - TEST*. Ništa iz testne baze ne prenosi se u klupsku.
+
 ## Promjena poslužitelja
 
 Nakon izmjene `Kod.gs`: zalijepiti novi kod, zatim Deploy → **Manage deployments** → Edit → Version: *New version*. Tako adresa ostaje ista. (*New deployment* napravio bi novu adresu.)
