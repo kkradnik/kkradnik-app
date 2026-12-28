@@ -151,6 +151,10 @@ const raw = {
     log(id, grupa, '', 'Probni', trening ? 'Dodano na treningu' : 'Dodano u grupu');
     return id;
   },
+  updateFee({ clan, red, izuzece, iznos }) {
+    const p = db.postavke, f = db.clanarine.find(x => x.clan === clan);
+    Object.assign(f, { red, izuzece, iznos: iznos !== '' ? iznos : izuzece ? 0 : red ? [p.prvo, p.drugo, p.trece][red - 1] : '' });
+  },
   updateMember(id, polja) { Object.assign(db.clanovi.find(c => c.id === id), polja, 'ime' in polja || 'prezime' in polja ? { komu: '' } : {}); },
   register(clan, grupa, polja) {
     raw.updateMember(clan, polja);

@@ -100,6 +100,7 @@ var AKCIJE = {
   promijeniStatus: promijeniStatus,
   dodajProbno: dodajProbno,
   urediClana: urediClana,
+  urediClanarinu: urediClanarinu,
   posaljiRegistraciju: posaljiRegistraciju,
   registracijaUpisana: registracijaUpisana,
   traziIspricnicu: traziIspricnicu,
@@ -504,11 +505,38 @@ function dodajProbno(k, d) {
     clanarine: vidiSve(k) ? [{ clan: c.id, red: '', izuzece: '', iznos: '' }] : [] } };
 }
 
-// Isti izračun kao u ostalim redcima lista Članarine i izuzeća (točka-zarez radi u svim jezicima tablice).
+/* ---------- Članarina ---------- */
+// Izuzeće znači 0 €, inače se iznos računa iz redoslijeda djeteta u obitelji i pravila u listu Postavke.
+// Točka-zarez u formuli radi u svim jezicima tablice.
 function formulaClanarine(r) {
   var l = list('clanarine'), sl = function (p) { return stupac(l.st[p] + 1) + r; }, C = sl('red'), D = sl('izuzece');
-  l.sh.getRange(r, l.st.iznos + 1).setFormula('=IF(' + C + '="";"";IF(' + D + '<>"";0;IF(' + C + '=1;Postavke!$B$2;IF(' + C + '=2;Postavke!$B$3;Postavke!$B$4))))');
+  l.sh.getRange(r, l.st.iznos + 1).setFormula('=IF(' + D + '<>"";0;IF(' + C + '="";"";IF(' + C + '=1;Postavke!$B$2;IF(' + C + '=2;Postavke!$B$3;Postavke!$B$4))))');
 }
+
+// Dogovoreni iznos upisuje se umjesto formule; kad se obriše, vraća se formula.
+function urediClanarinu(k, d) {
+  trazi(jeAdmin(k));
+  var c = nadjiClana(d.clan), red = d.red, izuzece = cist(d.izuzece, 100), iznos = d.iznos;
+  provjeri(red === '' || red === 1 || red === 2 || red === 3, 'Odaberite redoslijed djeteta u obitelji.');
+  provjeri(iznos === '' || (typeof iznos === 'number' && iznos >= 0 && iznos <= 500 && iznos === Math.floor(iznos)), 'Dogovoreni iznos mora biti cijeli broj eura.');
+  var f = citaj('clanarine').filter(function (x) { return x.clan === c.id; })[0];
+  provjeri(izuzece === '' || (f && izuzece === f.izuzece) || ['Udaljenost > 25 km', 'Socijalni slučaj'].indexOf(izuzece) >= 0, 'Odaberite razlog izuzeća s popisa.');
+  if (!f) { f = { clan: c.id, _ime: puno(c), red: '', izuzece: '' }; dodaj('clanarine', [f]); }
+  promijeni('clanarine', f, { red: red, izuzece: izuzece });
+  var l = list('clanarine'), celija = l.sh.getRange(f._r, l.st.iznos + 1);
+  if (iznos === '') formulaClanarine(f._r); else celija.setValue(iznos);
+  SpreadsheetApp.flush();
+  f.iznos = izCelije(celija.getValue(), 'n');
+  return { patch: { clanarine: [bez(f)] } };
+}
+
+// Stare formule nisu davale 0 € kad je upisano samo izuzeće. Ručno upisani iznosi se ne diraju.
+function osvjeziFormule() {
+  var l = list('clanarine'), zadnji = l.sh.getLastRow();
+  if (zadnji < 2) return;
+  l.sh.getRange(2, l.st.iznos + 1, zadnji - 1, 1).getFormulas().forEach(function (f, i) { if (f[0].replace(/\s/g, '').indexOf('=IF(' + stupac(l.st.red + 1)) === 0) formulaClanarine(i + 2); });
+}
+
 function stupac(n) { var s = ''; while (n > 0) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; }
 
 function provjeriPolja(polja, dopusteno) {
@@ -874,6 +902,7 @@ function postavi() {
   ss.setSpreadsheetTimeZone(POSTAVKE.ZONA);
   dopuniStupce();
   prilagodiRp();
+  osvjeziFormule();
 
   Object.keys(TABLICE).forEach(function (kl) {
     var l = list(kl); // javlja ako nedostaje list ili stupac
@@ -951,6 +980,8 @@ function provjera() {
       .filter(function (p) { return tekst.indexOf('{{' + p + '}}') < 0; });
     console.log(fali.length ? 'PAŽNJA: u predlošku ispričnice nedostaje: ' + fali.map(function (p) { return '{{' + p + '}}'; }).join(', ') : 'Predložak ispričnice: u redu');
   } catch (err) { console.log('PAŽNJA: ' + err.message); }
+  var bezReda = citaj('clanarine').filter(function (f) { return f.red === '' && f.izuzece === ''; }).length;
+  if (bezReda) console.log('Članarina: ' + bezReda + ' djece još nema upisan redoslijed u obitelji (list ' + TABLICE.clanarine.list + ').');
   console.log('Obavijesti o promjeni statusa: ' + mailoviAdmina().concat(POSTAVKE.KLUB_MAIL).join(', '));
   var admini = {};
   kor.forEach(function (k) { if (jeAdmin(k)) admini[kljucMaila(k.email)] = 1; });

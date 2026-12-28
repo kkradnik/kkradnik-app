@@ -29,7 +29,11 @@ Polja predloška: `{{datum}}`, `{{dan izostanka}}`, `{{vašem učeniku}}`, `{{ko
 ## RP obrazac i izvoz u Excel
 
 - Stupac *RP …* u listu Članovi sadrži oznake trening grupa za koje je sportaš prijavljen, npr. `G01, G03`. `postavi` stare oznake DA pretvara u grupu u kojoj dijete trenira.
-- Administrator i uprava izvoze jednu grupu, sve sportaše (aktivni, pauza, bez statusa i ispisani) ili probnu djecu iz svih grupa. Datoteka nastaje na uređaju (`js/izvoz.js`, `js/xlsx.js`) i ne sprema se na poslužitelj.
+- Administrator i uprava izvoze jednu grupu, sve sportaše (aktivni, pauza, bez statusa i ispisani) ili probnu djecu iz svih grupa. Kod izvoza jedne grupe naziv grupe je u nazivu datoteke i lista. Datoteka nastaje na uređaju (`js/izvoz.js`, `js/xlsx.js`) i ne sprema se na poslužitelj.
+
+## Članarina
+
+Redoslijed djeteta u obitelji i razlog izuzeća administrator upisuje na kartici djeteta (*Uredi članarinu*) ili u listu Članarine i izuzeća. Iznos računa formula prema pravilima u listu Postavke. Dogovoreni iznos upisuje se umjesto formule.
 
 ## Obavijesti e-poštom
 

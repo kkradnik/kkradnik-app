@@ -49,6 +49,9 @@ const missing = m => {
   const ts = trainingsOf(m.grupa), lp = lastPresent(m.clan);
   return ts.length > 0 && diff(ts.at(-1).datum, TODAY) > 14 && ts.filter(t => diff(t.datum, TODAY) <= 14).length >= 2 && (!lp || diff(lp, TODAY) > 14);
 };
+// Iznos po pravilu kluba; isto računa formula u listu Članarine i izuzeća
+const poPravilu = (red, izuzece) => izuzece ? 0 : red ? [db.postavke.prvo, db.postavke.drugo, db.postavke.trece][Math.min(red, 3) - 1] : '';
+const dogovoreno = f => f.iznos !== '' && f.iznos !== poPravilu(f.red, f.izuzece) ? f.iznos : '';
 const fee = cid => db.clanarine.find(x => x.clan === cid) || { red: '', izuzece: '', iznos: '' };
 function alerts() {
   const out = { lij: [], izostanci: [], probni: [] };
@@ -249,7 +252,7 @@ function vMember(cid) {
     <div class="sec"><h2>Osobni podaci</h2><dl class="fields">${fl('OIB', c.oib)}${fl('Spol', c.spol)}${fl('Mjesto rođenja', [c.gradRod, c.drzavaRod].filter(Boolean).join(', '))}${fl('Adresa prebivališta', [c.adresa, c.mjesto, c.drzava].filter(Boolean).join(', '))}</dl></div>
     <div class="sec"><h2>Škola i klub</h2><dl class="fields">${fl('Škola', c.skola)}${fl('Registracijska iskaznica', c.reg)}${fl(`RP obrazac ${db.postavke.sezona}`, rpTxt(c))}${c.nap ? fl('Napomena', c.nap) : ''}</dl></div>
     ${exc.length ? `<div class="sec"><h2>Ispričnice</h2><ul class="list">${exc.map(r => row('ispricnica-' + r.zahtjev.toLowerCase(), esc(`${fmt(r.datum)} · ${r.razlog}`), esc(`zatražio ${userName(r.trener)}`), badge(r.status))).join('')}</ul></div>` : ''}
-    ${canSeeFees() ? `<div class="sec"><h2>Članarina</h2><dl class="fields">${fl('Mjesečno', f.iznos === '' ? 'Nije određeno' : f.iznos + ' €')}${fl('Dijete u obitelji', f.red ? f.red + '.' : 'Provjeriti u tablici')}${fl('Izuzeće', f.izuzece)}</dl><p class="muted" style="font-size:14px">Vide samo administratori i uprava.</p></div>` : ''}
+    ${canSeeFees() ? `<div class="sec"><h2>Članarina</h2><dl class="fields">${fl('Mjesečno', f.iznos === '' ? 'Nije određeno' : f.iznos + ' €')}${fl('Dijete u obitelji', f.red ? f.red + '.' : 'Nije određeno')}${fl('Razlog izuzeća', f.izuzece)}${dogovoreno(f) === '' ? '' : fl('Način obračuna', 'Dogovoreni iznos')}</dl>${isAdmin() ? `<div class="btns"><button class="btn ghost sm" data-act="fee" data-c="${cid}">Uredi članarinu</button></div>` : ''}<p class="muted" style="font-size:14px">Vide samo administratori i uprava.</p></div>` : ''}
     <div class="sec"><h2>Povijest statusa</h2>${hist.length ? `<ul class="list">${hist.map(p => `<li class="row" style="min-height:0"><span class="t"><b>${esc(p.stari || 'novo')} → ${esc(p.novi)}</b><small>${esc(fmt(p.vrijeme.slice(0, 10)))} · ${esc(userName(p.tko))}${p.nap ? ' · ' + esc(p.nap) : ''}</small></span></li>`).join('')}</ul>` : '<p class="empty">Bez promjena od uvoza podataka.</p>'}</div>`;
 }
 
@@ -552,6 +555,27 @@ function sheetStatus(cid, gid) {
     <label for="st-nap">Napomena (vidi administrator)</label><textarea id="st-nap" placeholder="npr. roditelj javio da dijete prestaje trenirati"></textarea>
     <div class="btns"><button class="btn ghost" data-act="close">Odustani</button><button class="btn red" data-act="savest" data-c="${cid}" data-g="${gid}">Spremi</button></div>`);
 }
+// Redoslijed u obitelji upisuje administrator za svako dijete posebno; djeca istog prezimena samo su podsjetnik.
+const IZUZECA = [['Udaljenost > 25 km', 'Udaljenost veća od 25 km'], ['Socijalni slučaj', 'Socijalni slučaj']];
+function sheetFee(cid) {
+  const c = clan(cid), f = fee(cid), p = db.postavke, prez = c.prezime.toLowerCase();
+  const isti = db.clanovi.filter(x => x.id !== cid && x.prezime.toLowerCase() === prez)
+    .map(x => ({ x, ms: db.clanstva.filter(m => m.clan === x.id && !['Ispisan', 'Nije nastavio'].includes(m.status)), f: fee(x.id) })).filter(o => o.ms.length);
+  const izuzeca = f.izuzece && !IZUZECA.some(([v]) => v === f.izuzece) ? [...IZUZECA, [f.izuzece, f.izuzece]] : IZUZECA;
+  const opt = (v, n, sad) => `<option value="${esc(v)}"${String(v) === String(sad) ? ' selected' : ''}>${esc(n)}</option>`;
+  openSheet(`<h3>Članarina</h3><p class="meta" style="margin-top:-6px">${esc(c.ime)} ${esc(c.prezime)}</p>
+    <form id="f-fee">
+      <label for="cl-red">Dijete u obitelji</label><select id="cl-red">${opt('', 'Nije određeno', f.red)}${opt(1, `Prvo (${p.prvo} €)`, f.red)}${opt(2, `Drugo (${p.drugo} €)`, f.red)}${opt(3, `Treće ili sljedeće (${p.trece} €)`, f.red > 3 ? 3 : f.red)}</select>
+      ${isti.length ? `<p class="muted" style="font-size:14px;margin:8px 0 0">Isto prezime u klubu: ${isti.map(o => `${esc(o.x.ime)} (${esc(o.ms.map(m => grupa(m.grupa).kratko).join(', '))}, ${o.f.red ? o.f.red + '. dijete' : 'nije određeno'})`).join(', ')}. Redoslijed upišite za svako dijete posebno.</p>` : ''}
+      <label for="cl-izu">Razlog izuzeća</label><select id="cl-izu">${opt('', 'Nema izuzeća', f.izuzece)}${izuzeca.map(([v, n]) => opt(v, n, f.izuzece)).join('')}</select>
+      <label for="cl-iznos">Dogovoreni iznos u eurima (samo ako odstupa od pravila)</label><input id="cl-iznos" type="number" inputmode="numeric" min="0" max="500" step="1" placeholder="Prazno: računa se po pravilu" value="${dogovoreno(f)}">
+      <div class="letter" id="cl-ukupno"></div>
+      <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Spremi</button></div></form>`);
+  const citaj = () => ({ red: +$('#cl-red').value || '', izuzece: $('#cl-izu').value, iznos: $('#cl-iznos').value === '' ? '' : +$('#cl-iznos').value });
+  const prikazi = () => { const v = citaj(), i = v.iznos === '' ? poPravilu(v.red, v.izuzece) : v.iznos; $('#cl-ukupno').textContent = i === '' ? 'Mjesečna članarina: nije određena' : `Mjesečna članarina: ${i} €${v.iznos !== '' ? ' (dogovoreno)' : v.izuzece ? ' (izuzeće)' : ''}`; };
+  $('#f-fee').addEventListener('input', prikazi); prikazi();
+  onSubmit('#f-fee', async () => { await api.updateFee({ clan: cid, ...citaj() }); closeSheet(); render(); toast('Članarina spremljena.'); });
+}
 function sheetTrial(gid, fromTraining) {
   openSheet(`<h3>Probno dijete</h3><p class="meta" style="margin-top:-6px">${esc(grupa(gid).naziv)}</p>
     <form id="f-trial"><div class="form">
@@ -775,6 +799,7 @@ document.addEventListener('click', e => {
   else if (a === 'savepdf') saveFile(pdfFile);
   else if (a === 'sharepdf') shareFile(pdfFile);
   else if (a === 'izvoz') izvezi(el.dataset.v);
+  else if (a === 'fee') sheetFee(el.dataset.c);
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'trazi') { search = e.target.value; const pos = e.target.selectionStart; vGroups(); const i = $('#trazi'); i.focus(); i.setSelectionRange(pos, pos); }

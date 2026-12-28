@@ -75,6 +75,7 @@ export const api = {
   changeStatus: (clan, grupa, status, nap) => call('promijeniStatus', { clan, grupa, status, nap }),
   addTrial: async (grupa, c, trening) => (await call('dodajProbno', { grupa, ...c, trening })).id,
   updateMember: (clan, polja) => call('urediClana', { clan, polja }),
+  updateFee: d => call('urediClanarinu', d),
   register: (clan, grupa, polja) => call('posaljiRegistraciju', { clan, grupa, polja, privola: true }),
   registered: id => call('registracijaUpisana', { id }),
   requestExcuse: (datum, razlog, izbor) => call('traziIspricnicu', { datum, razlog, izbor }),
