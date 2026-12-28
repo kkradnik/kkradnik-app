@@ -37,7 +37,6 @@ export function demoData() {
   const fakeOib = () => { // namjerno ne prolazi kontrolnu znamenku, pa ne može biti nečiji stvarni OIB
     for (;;) { let s = ''; for (let i = 0; i < 11; i++) s += Math.floor(rnd() * 10); if (!oibOk(s)) return s; }
   };
-  const razred = y => { const sy = today.getMonth() >= 8 ? today.getFullYear() : today.getFullYear() - 1, g = sy - y - 6; return g <= 8 ? `${g}.${pick(['a', 'b', 'c'])}` : `${g - 8}. razred srednje`; };
   let cid = 0, tid = 0;
   for (const [id, naziv, kratko, ti, termini, dani, n, y1, y2, sex] of G) {
     db.grupe.push({ id, naziv, kratko, trener: COACH[ti].ime, trenerEmail: COACH[ti].email, termini, dani });
@@ -62,11 +61,11 @@ export function demoData() {
         adresa: kat ? '' : `${pick(['Ulica Ivana Zakmardija Dijankovečkog', 'Trg Josipa Jurja Strossmayera', 'Ulica Antuna Nemčića', 'Zagrebačka ulica', 'Ulica Petra Zrinskog'])} ${1 + Math.floor(rnd() * 60)}`,
         roditelj: `${rodIme} ${prez}`, tel: `091 555 ${String(1000 + Math.floor(rnd() * 8999))}`,
         email: `${rodIme}.${prez}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd') + '@example.com',
-        skola: '', razred: razred(y), rodjeno: '', spol: girl ? 'Ž' : 'M', mjesto: { G07: 'Sveti Petar Orehovec', G08: 'Sveti Ivan Žabno', G09: 'Gornja Rijeka' }[id] || 'Križevci', drzava: 'Hrvatska',
+        skola: '', rodjeno: '', spol: girl ? 'Ž' : 'M', mjesto: { G07: 'Sveti Petar Orehovec', G08: 'Sveti Ivan Žabno', G09: 'Gornja Rijeka' }[id] || 'Križevci', drzava: 'Hrvatska',
         gradRod: pick(['Križevci', 'Koprivnica', 'Bjelovar', 'Zagreb']), drzavaRod: 'Hrvatska', k2ime: '', k2tel: '', k2email: '',
         lij, vis: pr ? '' : 100 + (2026 - y - 4) * 6 + Math.floor(rnd() * 10), tez: pr ? '' : Math.round(14 + (2026 - y - 4) * 3.5 + rnd() * 8),
         vel: pr ? '' : pick(['128-134', '134-140', '140-146', '146-152', 'S', 'M', 'L']), reg: pr || kat ? '' : String(44000 + Math.floor(rnd() * 10000)),
-        rp: pr ? '' : (rnd() < 0.85 ? 'DA' : 'NE'), privola: pr ? '' : 'DA', nap: '', komu: ''
+        rp: pr || kat || rnd() > 0.85 ? '' : id + (id < 'G05' && rnd() < 0.15 ? ', G0' + (+id[2] + 1) : ''), nap: '', komu: ''
       });
       if (pr) Object.assign(db.clanovi.at(-1), { oib: '', adresa: '', gradRod: '', drzavaRod: '' });
       db.clanstva.push({ clan: c, grupa: id, status, od, do: status === 'Ispisan' ? iso(addDays(today, -12)) : '' });
@@ -116,9 +115,10 @@ export function demoData() {
   // Jedan poslani zahtjev za registraciju (čeka upis u Som Sport)
   const pz = db.clanstva.find(m => m.grupa === 'G06' && m.status === 'Probni');
   if (pz) {
-    Object.assign(db.clanovi.find(x => x.id === pz.clan), { oib: fakeOib(), adresa: 'Ulica Antuna Nemčića 14', gradRod: 'Koprivnica', drzavaRod: 'Hrvatska', privola: 'DA' });
+    Object.assign(db.clanovi.find(x => x.id === pz.clan), { oib: fakeOib(), adresa: 'Ulica Antuna Nemčića 14', gradRod: 'Koprivnica', drzavaRod: 'Hrvatska' });
     db.registracije.push({ id: 'R0001', poslano: `${iso(addDays(today, -1))} 18:40`, trener: 'petra.jelic@example.com', clan: pz.clan, grupa: 'G06', status: 'Poslano', obradio: '', obradjeno: '' });
   }
+  db.rpGrupe = db.grupe.map(({ id, naziv, kratko }) => ({ id, naziv, kratko }));
   db.imena = Object.fromEntries([...COACH, ...db.korisnici].map(k => [k.email, k.ime]));
   db.grupe.forEach(g => { const k = db.korisnici.filter(u => u.uloga === 'Trener' && u.grupe.includes(g.id)); if (k.length) g.trener = k.map(u => u.ime).join(', '); });
   return db;
@@ -153,7 +153,7 @@ const raw = {
   },
   updateMember(id, polja) { Object.assign(db.clanovi.find(c => c.id === id), polja, 'ime' in polja || 'prezime' in polja ? { komu: '' } : {}); },
   register(clan, grupa, polja) {
-    raw.updateMember(clan, { ...polja, privola: 'DA' });
+    raw.updateMember(clan, polja);
     db.registracije.push({ id: next(db.registracije, 'id', 'R'), poslano: stamp(), trener: user.email, clan, grupa, status: 'Poslano', obradio: '', obradjeno: '' });
   },
   registered(id) {

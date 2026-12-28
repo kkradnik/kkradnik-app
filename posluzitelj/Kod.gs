@@ -10,7 +10,7 @@
  */
 
 var POSTAVKE = {
-  CLIENT_ID: '',                          // Google OAuth klijent (…apps.googleusercontent.com)
+  CLIENT_ID: '236502472993-7u0m6bugoh0faptj8243q1penh5vsvmp.apps.googleusercontent.com', // javna oznaka, nije tajna
   APP_URL: 'https://app.kkradnik.hr/',    // adresa aplikacije, za poveznicu u obavijestima
   KLUB_MAIL: 'info@kkradnik.hr',          // uz administratore dobiva obavijest o svakoj promjeni statusa
   PREDLOZAK: 'Predložak ispričnice',      // Google dokument u istoj mapi kao baza
@@ -35,7 +35,7 @@ var TABLICE = {
   clanovi: { list: 'Članovi', polja: {
     id: ['ClanID', 't'], ime: ['Ime', 't'], prezime: ['Prezime', 't'], rodjeno: ['Rođeno prezime', 't'], oib: ['OIB', 't'],
     adresa: ['Adresa prebivališta', 't'], mjesto: ['Mjesto', 't'], drzava: ['Država', 't'], gradRod: ['Grad rođenja', 't'],
-    drzavaRod: ['Država rođenja', 't'], dob: ['Datum rođenja', 'd'], spol: ['Spol', 't'], skola: ['Škola', 't'], razred: ['Razred', 't'],
+    drzavaRod: ['Država rođenja', 't'], dob: ['Datum rođenja', 'd'], spol: ['Spol', 't'], skola: ['Škola', 't'],
     roditelj: ['Roditelj (ime)', 't'], tel: ['Roditelj (telefon)', 't'], email: ['Roditelj (email)', 't'],
     k2ime: ['Drugi kontakt (ime)', 't'], k2tel: ['Drugi kontakt (telefon)', 't'], k2email: ['Drugi kontakt (email)', 't'],
     lij: ['Liječnički vrijedi do', 'd'], vis: ['Visina (cm)', 'n'], tez: ['Težina (kg)', 'n'], vel: ['Veličina dresa', 't'],
@@ -64,9 +64,9 @@ var TABLICE = {
     iznos: ['Mjesečna članarina*', 'n'] } }
 };
 // Polja koja trener ili administrator smije mijenjati na kartici djeteta
-var POLJA_CLANA = ['ime', 'prezime', 'rodjeno', 'oib', 'adresa', 'mjesto', 'drzava', 'gradRod', 'drzavaRod', 'dob', 'spol', 'skola', 'razred',
-  'roditelj', 'tel', 'email', 'k2ime', 'k2tel', 'k2email', 'lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'privola', 'nap'];
-var POLJA_UPRAVE = ['lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'privola', 'nap'];
+var POLJA_CLANA = ['ime', 'prezime', 'rodjeno', 'oib', 'adresa', 'mjesto', 'drzava', 'gradRod', 'drzavaRod', 'dob', 'spol', 'skola',
+  'roditelj', 'tel', 'email', 'k2ime', 'k2tel', 'k2email', 'lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'nap'];
+var POLJA_UPRAVE = ['lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'nap'];
 
 /* ---------- Ulaz ---------- */
 function doGet() {
@@ -390,6 +390,7 @@ function ucitaj(k) {
     korisnik: { email: k.email, ime: k.ime, uloga: k.uloga, grupe: k.grupe },
     korisnici: jeAdmin(k) ? sviKorisnici().map(bez) : [],
     grupe: grupe,
+    rpGrupe: sveGrupe().map(function (g) { return { id: g.id, naziv: g.naziv, kratko: g.kratko }; }), // samo nazivi, za odabir u RP obrascu
     clanovi: clanovi.map(bez),
     clanstva: clanstva.filter(valjan).map(bez),
     treninzi: treninzi,
@@ -522,11 +523,18 @@ function provjeriPolja(polja, dopusteno) {
       if (p === 'oib') provjeri(/^\d{11}$/.test(v), 'OIB mora imati točno 11 znamenki.');
       if (p === 'email' || p === 'k2email') provjeri(jeMail(v), naziv + ': adresa nije ispravna.');
       if (p === 'spol') provjeri(v === 'M' || v === 'Ž', 'Spol: odaberite M ili Ž.');
-      if (p === 'rp' || p === 'privola') provjeri(v === 'DA' || v === 'NE', naziv + ': odaberite DA ili NE.');
+      if (p === 'rp') v = provjeriRp(v);
     } else provjeri(p !== 'ime' && p !== 'prezime', 'Ime i prezime su obavezni.');
     o[p] = v;
   });
   return o;
+}
+
+// RP obrazac: oznake trening grupa za koje je sportaš prijavljen, redom kao u listu Grupe, npr. "G01, G03"
+function provjeriRp(v) {
+  var trazene = v.split(/[,;\s]+/).filter(Boolean), sve = citaj('grupe').map(function (g) { return g.id; });
+  provjeri(trazene.every(function (g) { return sve.indexOf(g) >= 0; }), 'RP obrazac: odaberite trening grupe s popisa.');
+  return sve.filter(function (g) { return trazene.indexOf(g) >= 0; }).join(', ');
 }
 
 function spremiPolja(c, o) {
@@ -865,6 +873,7 @@ function postavi() {
   provjeri(ss, 'Skriptu treba otvoriti iz tablice: Proširenja → Apps Script.');
   ss.setSpreadsheetTimeZone(POSTAVKE.ZONA);
   dopuniStupce();
+  prilagodiRp();
 
   Object.keys(TABLICE).forEach(function (kl) {
     var l = list(kl); // javlja ako nedostaje list ili stupac
@@ -911,6 +920,20 @@ function dopuniStupce() {
       console.log('Dodan stupac "' + op.polja[p][0] + '" u list ' + op.list);
     });
   });
+  MEM_ = {};
+}
+
+// RP obrazac je prije bio DA/NE, a sada je popis grupa. "DA" postaje grupa u kojoj dijete trenira.
+function prilagodiRp() {
+  var l = list('clanovi'), n = 0;
+  l.sh.getRange(2, l.st.rp + 1, l.sh.getMaxRows() - 1, 1).clearDataValidations();
+  citaj('clanovi').forEach(function (c) {
+    if (c.rp !== 'DA' && c.rp !== 'NE') return;
+    var g = c.rp === 'NE' ? [] : citaj('clanstva').filter(function (m) { return m.clan === c.id && m.status !== 'Ispisan' && m.status !== 'Nije nastavio'; }).map(function (m) { return m.grupa; });
+    promijeni('clanovi', c, { rp: g.length ? provjeriRp(g.join(',')) : '' });
+    n++;
+  });
+  if (n) console.log('RP obrazac: ' + n + ' oznaka DA/NE pretvoreno je u trening grupe.');
   MEM_ = {};
 }
 

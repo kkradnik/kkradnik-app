@@ -26,16 +26,21 @@ Aplikacija za trenere i upravu Košarkaškog kluba Radnik Križevci: trening gru
 
 Polja predloška: `{{datum}}`, `{{dan izostanka}}`, `{{vašem učeniku}}`, `{{komu}}`, `{{ime}}`, `{{izostao}}`, `{{razlog}}`. Ostali tekst i izgled mogu se mijenjati izravno u dokumentu. **Predložak sadrži pečat i potpis, zato ne smije u ovaj repozitorij.** `img/primjer-ispricnice.pdf` je uzorak bez njih, za pregled s izmišljenim podacima.
 
+## RP obrazac i izvoz u Excel
+
+- Stupac *RP …* u listu Članovi sadrži oznake trening grupa za koje je sportaš prijavljen, npr. `G01, G03`. `postavi` stare oznake DA pretvara u grupu u kojoj dijete trenira.
+- Administrator i uprava izvoze jednu grupu, sve sportaše (aktivni, pauza, bez statusa i ispisani) ili probnu djecu iz svih grupa. Datoteka nastaje na uređaju (`js/izvoz.js`, `js/xlsx.js`) i ne sprema se na poslužitelj.
+
 ## Obavijesti e-poštom
 
 Svaka promjena statusa ide svim administratorima i na adresu iz `POSTAVKE.KLUB_MAIL`. Zahtjevi idu administratorima, a odgovor na zahtjev treneru. Google s običnog računa dopušta 100 primatelja dnevno.
 
 ## Postavljanje
 
-1. **Google Cloud** (klupski račun): Google Auth Platform → Clients → Create client → Web application. Pod *Authorized redirect URIs* upisati `https://app.kkradnik.hr/`. Client ID ide u `js/config.js` i `posluzitelj/Kod.gs`. Client secret se ne koristi.
+1. **Google Cloud** (klupski račun): Google Auth Platform → Clients → Create client → Web application. Pod *Authorized redirect URIs* upisati `https://app.kkradnik.hr/`. Client ID je upisan u `js/config.js` i `posluzitelj/Kod.gs`. Client secret se ne koristi.
 2. **Apps Script** (klupski račun): u tablici Proširenja → Apps Script, zalijepiti `Kod.gs`, spremiti i pokrenuti `postavi`. Funkcija provjeri listove i stupce, postavi vremensku zonu, zaključa strukturu, doda stupce koji nedostaju, napravi mapu za ispričnice, uključi tjednu kopiju baze i u zapisnik ispiše tko sve može otvoriti tablicu.
 3. **Objava**: Deploy → New deployment → Web app, *Execute as: Me*, *Who has access: Anyone*. Adresa koja završava na `/exec` ide u `js/config.js`.
-4. **GitHub Pages**: Settings → Pages → Deploy from a branch → `main`, `/ (root)`. Kad DNS zapis `app` pokazuje na GitHub, upisati domenu `app.kkradnik.hr`.
+4. **GitHub Pages**: Settings → Pages → Deploy from a branch → `main`, `/ (root)`, zatim Custom domain `app.kkradnik.hr`. Tek nakon toga u DNS dodati CNAME `app` → `kkradnik.github.io` i na kraju uključiti *Enforce HTTPS*.
 
 ## Promjena poslužitelja
 
