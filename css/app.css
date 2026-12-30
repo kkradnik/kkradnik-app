@@ -159,7 +159,9 @@ table.data{border-collapse:collapse;font-size:var(--t-sm);font-variant-numeric:t
 .data th[aria-sort] button::after{content:'▲';font-size:10px;color:var(--red)}
 .data th[aria-sort=descending] button::after{content:'▼'}
 .data td{padding:9px 10px;border-top:1px solid var(--line)}
-.data td:first-child{position:sticky;left:0;background:var(--bg);box-shadow:1px 0 0 var(--line)}
+.data .ide{position:relative}
+.data .ide a::after{content:'';position:absolute;inset:0} /* poveznica pokriva cijelu ćeliju, ne samo tekst */
+.data td:first-child{position:sticky;left:0;z-index:1;background:var(--bg);box-shadow:1px 0 0 var(--line)}
 .data th:first-child{position:sticky;left:0;background:var(--card);z-index:1}
 .data a{color:var(--ink);font-weight:600}
 .banner{background:var(--yel-soft);border-radius:12px;padding:12px 14px;margin-top:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
