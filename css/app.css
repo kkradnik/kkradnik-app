@@ -83,6 +83,7 @@ textarea{min-height:80px;resize:vertical}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;border-radius:12px;border:0;background:var(--ink);color:#fff;font-weight:600}
 .btn.red{background:var(--red);color:#fff}
 .btn.ghost{background:var(--ploha);color:var(--ink)}
+.btn.zuti{background:#ffe59e;color:var(--ink)} /* popis treninga */
 .btn.da{background:#d3eed6;color:var(--ink)} /* označi sve */
 .btn.ne{background:#fbd7d7;color:var(--ink)} /* odznači sve */
 .btn svg{width:22px;height:22px;flex:none}
@@ -252,6 +253,7 @@ button,a,summary,label{touch-action:manipulation;-webkit-tap-highlight-color:tra
   .btn:hover:not([disabled]){background:#35332f}
   .btn.red:hover:not([disabled]){background:#b9151b}
   .btn.ghost:hover:not([disabled]),.kv button:hover{background:#e6ddcb}
+  .btn.zuti:hover:not([disabled]){background:#ffd975}
   .btn.da:hover:not([disabled]){background:#bfe4c4}
   .btn.ne:hover:not([disabled]){background:#f6c3c3}
   .pill:not([aria-pressed=true]):hover,a.row:hover,button.row:hover,.att:hover:not([disabled]),.pick:hover:not([disabled]),.gbar:hover,.data tbody tr:hover td{background:var(--card)}
