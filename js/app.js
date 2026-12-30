@@ -238,7 +238,7 @@ function tableOf(ms, cols = COLS) {
   const show = (c, v) => v === '' || v === null ? '' : c[3] === 'd' ? fmt(v) : v;
   return `<div class="tablica"><div class="scroll"><table class="data"><thead><tr>${cols.map(c => `<th${c[0] === tSort.k ? ` aria-sort="${tSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-act="sort" data-k="${c[0]}">${c[1]}</button></th>`).join('')}</tr></thead>
     <tbody>${rows.map(r => `<tr>${cols.map((c, i) => c[0] === 'prezime' || c[0] === 'ime' ? `<td class="ide"><a href="#clan-${r.m.c.id.toLowerCase()}"${c[0] === 'ime' ? ' tabindex="-1"' : ''}>${esc(r.v[i])}</a></td>` : c[0] === 'status' ? `<td>${badge(r.v[i])}</td>` : `<td>${esc(show(c, r.v[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
-    <p class="muted" style="font-size:14px">${ms.length} u prikazu · klik na naslov stupca sortira, drugi klik obrće redoslijed · klik na prezime ili ime otvara karticu</p>`;
+    <p class="muted" style="font-size:14px">${ms.length} u prikazu</p>`;
 }
 /* Zaglavlje tablice ostaje na vrhu dok se popis pomiče prema dolje. Tablica se vodoravno pomiče u svom okviru, pa position:sticky na pravom
    zaglavlju ne vrijedi za pomicanje stranice. Zato iznad nje stoji kopija koja se pokaže čim pravo zaglavlje ode s ekrana. */
