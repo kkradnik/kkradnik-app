@@ -63,7 +63,7 @@ export function demoData() {
         adresa: kat ? '' : `${pick(['Ulica Ivana Zakmardija Dijankovečkog', 'Trg Josipa Jurja Strossmayera', 'Ulica Antuna Nemčića', 'Zagrebačka ulica', 'Ulica Petra Zrinskog'])} ${1 + Math.floor(rnd() * 60)}`,
         roditelj: `${rodIme} ${prez}`, tel: `091 555 ${String(1000 + Math.floor(rnd() * 8999))}`,
         email: `${rodIme}.${prez}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd') + '@example.com',
-        skola: '', rodjeno: '', spol: girl ? 'Ž' : 'M', mjesto: { G07: 'Sveti Petar Orehovec', G08: 'Sveti Ivan Žabno', G09: 'Gornja Rijeka' }[id] || 'Križevci', drzava: 'Hrvatska',
+        skola: '', spol: girl ? 'Ž' : 'M', mjesto: { G07: 'Sveti Petar Orehovec', G08: 'Sveti Ivan Žabno', G09: 'Gornja Rijeka' }[id] || 'Križevci', drzava: 'Hrvatska',
         gradRod: pick(['Križevci', 'Koprivnica', 'Bjelovar', 'Zagreb']), drzavaRod: 'Hrvatska', k2ime: '', k2tel: '', k2email: '',
         lij, vis: pr ? '' : 100 + (2026 - y - 4) * 6 + Math.floor(rnd() * 10), tez: pr ? '' : Math.round(14 + (2026 - y - 4) * 3.5 + rnd() * 8),
         vel: pr ? '' : pick(['128-134', '134-140', '140-146', '146-152', 'S', 'M', 'L']), reg: pr || kat ? '' : String(44000 + Math.floor(rnd() * 10000)),
@@ -218,6 +218,14 @@ const raw = {
     const r = db.registracije.find(x => x.id === id), m = clanstvo(r.clan, r.grupa);
     Object.assign(r, { status: 'Upisano', obradio: user.email, obradjeno: stamp() });
     if (m.status === 'Probni') { Object.assign(m, { status: 'Aktivan', od: TODAY }); log(r.clan, r.grupa, 'Probni', 'Aktivan', 'Upisan u Som Sport'); nakonStatusa(r.clan); }
+  },
+  createExcuse(datum, razlog, izbor, stavke) {
+    const id0 = db.ispricnice.length;
+    raw.requestExcuse(datum, razlog, izbor);
+    const nove = db.ispricnice.slice(id0);
+    raw.approveExcuse(nove[0].zahtjev, razlog, Object.fromEntries(nove.map(r => [r.id, stavke[r.clan]])));
+    nove.forEach(r => { r.poslano = r.obradjeno; });
+    return nove.map(r => r.id);
   },
   requestExcuse(datum, razlog, izbor) {
     const ima = izbor.filter(([c]) => db.ispricnice.some(r => r.clan === c && r.datum === datum && r.status !== 'Odbijeno')).map(([c]) => { const x = db.clanovi.find(y => y.id === c); return x.ime + ' ' + x.prezime; });

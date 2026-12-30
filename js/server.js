@@ -83,6 +83,7 @@ export const api = {
   register: (clan, grupa, polja) => call('posaljiRegistraciju', { clan, grupa, polja, privola: true }),
   registered: id => call('registracijaUpisana', { id }),
   requestExcuse: (datum, razlog, izbor) => call('traziIspricnicu', { datum, razlog, izbor }),
+  createExcuse: async (datum, razlog, izbor, stavke) => (await call('napraviIspricnicu', { datum, razlog, izbor, stavke })).ids,
   approveExcuse: (zahtjev, razlog, stavke) => call('obradiIspricnicu', { zahtjev, status: 'Izdano', razlog, stavke }),
   rejectExcuse: zahtjev => call('obradiIspricnicu', { zahtjev, status: 'Odbijeno' }),
   fixExcuse: d => call('ispraviIspricnicu', d),

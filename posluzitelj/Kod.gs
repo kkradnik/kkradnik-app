@@ -22,7 +22,7 @@ var POSTAVKE = {
 
 var STATUSI = ['Probni', 'Aktivan', 'Pauza', 'Ispisan', 'Nije nastavio'];
 var PREMJESTEN = 'Premješten'; // staro članstvo nakon promjene grupe; ne bira se ručno, postavlja ga premjesti()
-var ULOGE = ['Administrator', 'Uprava', 'Trener'];
+var ULOGE = ['Administrator', 'Trener'];
 
 /* ---------- Opis baze ---------- */
 // polje: [naslov stupca, vrsta]; vrsta: t = tekst, d = datum, n = broj. Zvjezdica = naslov počinje tako.
@@ -34,7 +34,7 @@ var TABLICE = {
   grupe: { list: 'Grupe', polja: {
     id: ['GrupaID', 't'], naziv: ['Naziv*', 't'], termini: ['Termini treninga', 't'], aktivna: ['Aktivna', 't'] } },
   clanovi: { list: 'Članovi', polja: {
-    id: ['ClanID', 't'], ime: ['Ime', 't'], prezime: ['Prezime', 't'], rodjeno: ['Rođeno prezime', 't'], oib: ['OIB', 't'],
+    id: ['ClanID', 't'], ime: ['Ime', 't'], prezime: ['Prezime', 't'], oib: ['OIB', 't'],
     adresa: ['Adresa prebivališta', 't'], mjesto: ['Mjesto', 't'], drzava: ['Država', 't'], gradRod: ['Grad rođenja', 't'],
     drzavaRod: ['Država rođenja', 't'], dob: ['Datum rođenja', 'd'], spol: ['Spol', 't'], skola: ['Škola', 't'],
     roditelj: ['Roditelj (ime)', 't'], tel: ['Roditelj (telefon)', 't'], email: ['Roditelj (email)', 't'],
@@ -65,11 +65,10 @@ var TABLICE = {
     iznos: ['Mjesečna članarina*', 'n'], obitelj: ['Obitelj (ista oznaka = braća i sestre)', 't', 1] } }
 };
 // Polja koja trener ili administrator smije mijenjati na kartici djeteta
-var POLJA_CLANA = ['ime', 'prezime', 'rodjeno', 'oib', 'adresa', 'mjesto', 'drzava', 'gradRod', 'drzavaRod', 'dob', 'spol', 'skola',
+var POLJA_CLANA = ['ime', 'prezime', 'oib', 'adresa', 'mjesto', 'drzava', 'gradRod', 'drzavaRod', 'dob', 'spol', 'skola',
   'roditelj', 'tel', 'email', 'k2ime', 'k2tel', 'k2email', 'lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'nap'];
-// Trener datum liječničkog samo vidi; upisuju ga administrator i uprava.
+// Trener datum liječničkog samo vidi; upisuje ga administrator.
 var POLJA_TRENERA = POLJA_CLANA.filter(function (p) { return p !== 'lij'; });
-var POLJA_UPRAVE = ['lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'nap'];
 
 /* ---------- Ulaz ---------- */
 function doGet() {
@@ -111,6 +110,7 @@ var AKCIJE = {
   posaljiRegistraciju: posaljiRegistraciju,
   registracijaUpisana: registracijaUpisana,
   traziIspricnicu: traziIspricnicu,
+  napraviIspricnicu: napraviIspricnicu,
   obradiIspricnicu: obradiIspricnicu,
   ispraviIspricnicu: ispraviIspricnicu,
   dodajKorisnika: dodajKorisnika,
@@ -222,7 +222,7 @@ function nadjiKorisnika(email) {
 
 /* ---------- Uloge ---------- */
 function jeAdmin(k) { return k.uloga === 'Administrator'; }
-function vidiSve(k) { return jeAdmin(k) || k.uloga === 'Uprava'; }
+function vidiSve(k) { return jeAdmin(k); } // odvojeno od jeAdmin ako jednom zatreba uloga s manjim ovlastima
 function vodi(k, gid) { return jeAdmin(k) || (k.uloga === 'Trener' && k.grupe.indexOf(gid) >= 0); }
 function trazi(uvjet, poruka) { if (!uvjet) throw greska('ovlast', poruka || 'Za ovu radnju nemate ovlast.'); }
 function provjeri(uvjet, poruka) { if (!uvjet) throw greska('zahtjev', poruka); }
@@ -688,14 +688,14 @@ function spremiPolja(c, o) {
 function urediClana(k, d) {
   var c = nadjiClana(d.clan), grupe = citaj('clanstva').filter(function (m) { return m.clan === c.id && m.status !== PREMJESTEN; }), dob = c.dob;
   trazi(vidiSve(k) || grupe.some(function (m) { return vodi(k, m.grupa); }));
-  spremiPolja(c, provjeriPolja(d.polja, k.uloga === 'Uprava' ? POLJA_UPRAVE : jeAdmin(k) ? POLJA_CLANA : POLJA_TRENERA));
+  spremiPolja(c, provjeriPolja(d.polja, jeAdmin(k) ? POLJA_CLANA : POLJA_TRENERA));
   var cl = c.dob !== dob && redakClanarine(c.id).obitelj ? nakonStatusa([c.id]).redci : [];
   return { patch: { clanovi: [bez(c)], clanarine: vidiSve(k) ? cl : [] } };
 }
 
-// Skupni liječnički: isti datum za sve sportaše koji su bili na organiziranom pregledu (samo administrator i uprava)
+// Skupni liječnički: isti datum za sve sportaše koji su bili na organiziranom pregledu (samo administrator)
 function upisiLijecnicki(k, d) {
-  trazi(vidiSve(k));
+  trazi(jeAdmin(k));
   var ids = Array.isArray(d.clanovi) ? d.clanovi : [];
   provjeri(jeDatum(d.datum) && d.datum >= danas() && Number(d.datum.slice(0, 4)) <= Number(danas().slice(0, 4)) + 3, 'Upišite datum do kojeg pregled vrijedi.');
   provjeri(ids.length > 0 && ids.length <= 300, 'Odaberite barem jednog sportaša.');
@@ -808,7 +808,8 @@ function registracijaUpisana(k, d) {
 function cistRazlog(v) { return cist(v, 220).replace(/\s+/g, ' ').replace(/[$\\{}]/g, '').replace(/[.\s]+$/, ''); }
 function puno(c) { return c.ime + ' ' + c.prezime; }
 
-function traziIspricnicu(k, d) {
+// Provjere i novi redci, još neupisani. Zajedničko zahtjevu trenera i ispričnici koju administrator izrađuje sam.
+function noveIspricnice(k, d) {
   var razlog = cistRazlog(d.razlog), izbor = Array.isArray(d.izbor) ? d.izbor : [];
   provjeri(jeDatum(d.datum), 'Odaberite datum izostanka.');
   provjeri(razlog, 'Upišite razlog izostanka.');
@@ -819,17 +820,35 @@ function traziIspricnicu(k, d) {
   izbor = izbor.filter(function (x) { return uzeto[x[0]] ? false : (uzeto[x[0]] = true); }); // jedan sportaš, jedna ispričnica
   var imaju = izbor.filter(function (x) { return vec[x[0]]; }).map(function (x) { return puno(nadjiClana(x[0])); });
   provjeri(!imaju.length, 'Za ' + hrDatum(d.datum) + ' već postoji zahtjev ili ispričnica: ' + imaju.join(', ') + '. Maknite ih iz odabira.');
-  var redci = izbor.map(function (x) {
+  return izbor.map(function (x) {
     trazi(vodi(k, x[1]));
     if (rpGrupe(nadjiClana(x[0])).indexOf(x[1]) < 0) nadjiClanstvo(x[0], x[1]);
     return { id: id(), zahtjev: zid, poslano: vr, trener: k.email, clan: x[0], grupa: x[1], datum: d.datum, razlog: razlog, status: 'Zatraženo',
       obradio: '', obradjeno: '', komu: '', rod: '', pdf: '' };
   });
+}
+
+function traziIspricnicu(k, d) {
+  var redci = noveIspricnice(k, d), prvi = redci[0];
   dodaj('ispricnice', redci);
   javiAdminima(k, 'Zahtjev za ispričnice za ' + hrDatum(d.datum) + ' (' + redci.length + ')',
-    k.ime + ' traži ispričnice za školu i čeka vaše odobrenje.\n\nDatum izostanka: ' + hrDatum(d.datum) + '\nIzostanak zbog: ' + razlog + '\nSportaši: ' +
-    redci.map(function (r) { return puno(nadjiClana(r.clan)); }).join(', '), 'ispricnica-' + zid.toLowerCase(), 'Pregledaj i odobri');
+    k.ime + ' traži ispričnice za školu i čeka vaše odobrenje.\n\nDatum izostanka: ' + hrDatum(d.datum) + '\nIzostanak zbog: ' + prvi.razlog + '\nSportaši: ' +
+    redci.map(function (r) { return puno(nadjiClana(r.clan)); }).join(', '), 'ispricnica-' + prvi.zahtjev.toLowerCase(), 'Pregledaj i odobri');
   return { patch: { ispricnice: redci.map(bez), imena: imeKorisnika(k) } };
+}
+
+// Administrator izrađuje ispričnicu bez zahtjeva trenera: redci su odmah izdani, a PDF izrađuje pdfIspricnice.
+// d.stavke: dijete → { komu, rod, ispravljeno }. Obavijest se ne šalje; trener grupe ispričnicu vidi u aplikaciji.
+function napraviIspricnicu(k, d) {
+  trazi(jeAdmin(k));
+  var stavke = d.stavke || {}, redci = noveIspricnice(k, d);
+  redci.forEach(function (r) {
+    var x = provjeriStavku(stavke[r.clan]);
+    r.status = 'Izdano'; r.obradio = k.email; r.obradjeno = r.poslano; r.komu = x.komu; r.rod = x.rod;
+  });
+  dodaj('ispricnice', redci);
+  var clanovi = redci.filter(function (r) { return stavke[r.clan].ispravljeno; }).map(function (r) { return zapamtiOblik(r, r); });
+  return { ids: redci.map(function (r) { return r.id; }), patch: { ispricnice: redci.map(bez), clanovi: clanovi, imena: imeKorisnika(k) } };
 }
 
 // Provjerava oblik imena koji ide u rečenicu „vašem učeniku …”
@@ -1109,6 +1128,9 @@ function postavi() {
   var cs = list('clanstva');
   cs.sh.getRange(2, cs.st.status + 1, cs.sh.getMaxRows() - 1, 1)
     .setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(STATUSI.concat(PREMJESTEN), true).setAllowInvalid(false).build());
+
+  var ko = list('korisnici');
+  ko.sh.getRange(2, ko.st.uloga + 1, ko.sh.getMaxRows() - 1, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(ULOGE, true).setAllowInvalid(false).build());
 
   Object.keys(TABLICE).forEach(function (kl) {
     var l = list(kl); // javlja ako nedostaje list ili stupac

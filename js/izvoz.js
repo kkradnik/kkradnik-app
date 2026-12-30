@@ -1,4 +1,4 @@
-// Izvoz u Excel za administratora i upravu: jedna grupa, svi sportaši ili probna djeca iz svih grupa te dolasci grupe u razdoblju.
+// Izvoz u Excel za administratora: jedna grupa, svi sportaši ili probna djeca iz svih grupa te dolasci grupe u razdoblju.
 import { TODAY, fmt, fmtDay } from './util.js';
 import { tocke } from './datum.js';
 import { db } from './state.js';
@@ -56,7 +56,7 @@ export function izvozProbnih(p) {
 }
 
 /* Dolasci jedne grupe od–do. Prvi list je tablica sportaš × trening (1 = prisutan, 0 = odsutan, prikazano kao ✓ i –), pa zbrojevi i
-   postotci ostaju formule i mijenjaju se ako se ćelija ispravi. Drugi list je popis treninga, treći postotak po mjesecima. */
+   postotci ostaju formule i mijenjaju se ako se ćelija ispravi. Siva prazna ćelija: sportaš tog dana nije bio na popisu grupe. Drugi list je popis treninga, treći postotak po mjesecima. */
 const MJ = ['Sij', 'Velj', 'Ožu', 'Tra', 'Svi', 'Lip', 'Srp', 'Kol', 'Ruj', 'Lis', 'Stu', 'Pro'];
 export function izvozDolazaka(gid, od, do_, p) {
   const ts = p.treninzi(gid).filter(t => t.datum >= od && t.datum <= do_).reverse(), kratko = p.kratko(gid), clanovi = new Map(), gosti = new Map();
@@ -74,12 +74,11 @@ export function izvozDolazaka(gid, od, do_, p) {
   const razd = `${fmt(od)} – ${fmt(do_)}`, naziv = p.naziv(gid), sveD = zbroj(cl.map(r => zbroj(vr(r)))), sveU = zbroj(cl.map(r => upisano(vr(r))));
 
   // 1. Dolasci
-  const P = 6, prvi = 5, zad = prvi + cl.length - 1, A = slovo(P), Z = slovo(P + nt - 1), red = r => prvi + r;
+  const P = 6, zag = 3, prvi = zag + 1, zad = prvi + cl.length - 1, A = slovo(P), Z = slovo(P + nt - 1), red = r => prvi + r;
   const znak = v => v === undefined ? ['', S.dolazak] : [v, S.dolazak];
   const dol = [
     [[`${naziv}: dolasci na treninge`, S.naslov]],
     [[`${razd} · ${nt} ${p.plural(nt, 'trening', 'treninga', 'treninga')} · dolaznost grupe ${sveU ? Math.round(100 * sveD / sveU) + '%' : 'nije poznata'}`, S.opis]],
-    [['✓ prisutan · – odsutan · prazno: tog dana nije bio na popisu grupe', S.opis]],
     [...['Prezime', 'Ime', 'Status', 'Dolazaka', 'Treninga', 'Dolaznost'].map((n, i) => [n, i < 3 ? S.zagLijevo : S.zagSred]), ...ts.map(t => [fmtDay(t.datum).replace(' ', '\n').replace(' ', ''), S.zagSred])],
     ...cl.map((r, i) => { const v = vr(r), n = red(i); return [[r.c.prezime, S.prelom], [r.c.ime, S.prelom], [r.status || 'Bez statusa', S.prelom], [zbroj(v), S.broj, `SUM(${A}${n}:${Z}${n})`], [upisano(v), S.broj, `COUNT(${A}${n}:${Z}${n})`],
       [posto(zbroj(v), upisano(v)), S.posto, `IF(E${n}=0,"",D${n}/E${n})`], ...v.map(znak)]; }),
@@ -89,7 +88,7 @@ export function izvozDolazaka(gid, od, do_, p) {
   dol.push([['Prisutno', S.zbrojT], ['', S.zbrojT], ['', S.zbrojT], [sveD, S.zbroj, `SUM(D${prvi}:D${zad})`], [sveU, S.zbroj, `SUM(E${prvi}:E${zad})`], [posto(sveD, sveU), S.zbrojP, `IF(E${D}=0,"",D${D}/E${D})`],
     ...ts.map((_, i) => [zbroj(stup(i)), S.zbroj, `SUM(${slovo(P + i)}${prvi}:${slovo(P + i)}${zad})`])]);
   dol.push([['Dolaznost', S.zbrojT], ...Array(5).fill(['', S.zbrojT]), ...ts.map((_, i) => { const k = slovo(P + i), u = upisano(stup(i)); return [posto(zbroj(stup(i)), u), S.zbrojP, `IF(COUNT(${k}${prvi}:${k}${zad})=0,"",${k}${D}/COUNT(${k}${prvi}:${k}${zad}))`]; })]);
-  const uvjeti = [[`${A}${prvi}:${Z}${zad}`, 'prisutan'], [`F${prvi}:F${zad}`, 'traka']];
+  const uvjeti = [[`${A}${prvi}:${Z}${zad}`, 'prisutan'], [`${A}${prvi}:${Z}${zad}`, 'prazno'], [`F${prvi}:F${zad}`, 'traka']];
   if (go.length) {
     dol.push([], Array.from({ length: P + nt }, (_, i) => [i ? '' : 'Po RP-u iz drugih grupa (ne ulaze u dolaznost grupe)', S.odjeljak]));
     const g1 = dol.length + 1;
@@ -97,7 +96,7 @@ export function izvozDolazaka(gid, od, do_, p) {
     uvjeti.push([`${A}${g1}:${Z}${g1 + go.length - 1}`, 'prisutan']);
   }
   const sir = (min, a) => Math.min(30, Math.max(min, ...a.map(v => String(v).length + 3))), svi = [...cl, ...go];
-  const dolasci = { ime: 'Dolasci', mreza: dol, visine: { 1: 22, 4: 32 }, zamrzni: [2, 4], filtar: `A4:${Z}${zad}`, bezStrelica: [P, P + nt - 1], uvjeti, ponovi: 4,
+  const dolasci = { ime: 'Dolasci', mreza: dol, visine: { 1: 22, [zag]: 32 }, zamrzni: [2, zag], filtar: `A${zag}:${Z}${zad}`, bezStrelica: [P, P + nt - 1], uvjeti, ponovi: zag,
     sirine: [sir(12, svi.map(r => r.c.prezime)), sir(10, svi.map(r => r.c.ime)), 13, 12, 12, 13, ...ts.map(() => 7)] };
 
   // 2. Treninzi

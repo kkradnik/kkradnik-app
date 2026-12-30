@@ -1,6 +1,6 @@
 # KK Radnik – klupska aplikacija
 
-Aplikacija za trenere i upravu Košarkaškog kluba Radnik Križevci: trening grupe, dolasci, probna djeca, statusi, zahtjevi za registraciju i školske ispričnice.
+Aplikacija za trenere i administratore Košarkaškog kluba Radnik Križevci: trening grupe, dolasci, probna djeca, statusi, zahtjevi za registraciju i školske ispričnice.
 
 **U ovom repozitoriju nema osobnih podataka i ne smiju se dodavati.** Podaci o djeci stoje u Google tablici kluba, a do njih se dolazi samo kroz prijavu.
 
@@ -16,7 +16,7 @@ Aplikacija za trenere i upravu Košarkaškog kluba Radnik Križevci: trening gru
 
 1. Korisnik se prijavi na Googleu i vrati u aplikaciju s potvrdom identiteta (ID token).
 2. Poslužitelj potvrdu provjeri kod Googlea i traži e-mail u listu Korisnici.
-3. Aplikacija dobiva ključ koji vrijedi 30 dana. Uloga i grupe čitaju se iz tablice pri svakom zahtjevu, pa promjena vrijedi odmah.
+3. Aplikacija dobiva ključ koji vrijedi 30 dana. Uloga i grupe čitaju se iz tablice pri svakom zahtjevu, pa promjena vrijedi odmah. Uloge su dvije: *Administrator* i *Trener*.
 
 ## Ispričnice
 
@@ -24,12 +24,14 @@ Aplikacija za trenere i upravu Košarkaškog kluba Radnik Križevci: trening gru
 2. Nakon odobrenja poslužitelj za svakog sportaša kopira Google dokument **Predložak ispričnice**, popuni polja, spremi PDF u mapu **Ispričnice** i obriše radnu kopiju. Oba stoje u istoj mapi kao baza.
 3. Trener PDF preuzima kroz aplikaciju, bez pristupa Google Driveu.
 
+Administrator ispričnicu može izraditi i sam, bez zahtjeva trenera: *Zahtjevi → Ispričnice → Napravi ispričnicu* ili gumb na kartici djeteta. Odmah je izdana, obavijest se ne šalje, a trener te grupe vidi je u aplikaciji.
+
 Polja predloška: `{{datum}}`, `{{dan izostanka}}`, `{{vašem učeniku}}`, `{{komu}}`, `{{ime}}`, `{{izostao}}`, `{{razlog}}`. Ostali tekst i izgled mogu se mijenjati izravno u dokumentu. **Predložak sadrži pečat i potpis, zato ne smije u ovaj repozitorij.** `img/primjer-ispricnice.pdf` je uzorak bez njih, za pregled s izmišljenim podacima.
 
 ## RP obrazac i izvoz u Excel
 
 - Stupac *RP …* u listu Članovi sadrži oznake trening grupa za koje je sportaš prijavljen, npr. `G01, G03`. `postavi` stare oznake DA pretvara u grupu u kojoj dijete trenira.
-- Administrator i uprava izvoze jednu grupu, sve sportaše (aktivni, pauza, bez statusa i ispisani) ili probnu djecu iz svih grupa. Kod izvoza jedne grupe naziv grupe je u nazivu datoteke i lista. Datoteka nastaje na uređaju (`js/izvoz.js`, `js/xlsx.js`) i ne sprema se na poslužitelj.
+- Administrator izvozi jednu grupu, sve sportaše (aktivni, pauza, bez statusa i ispisani) ili probnu djecu iz svih grupa. Kod izvoza jedne grupe naziv grupe je u nazivu datoteke i lista. Datoteka nastaje na uređaju (`js/izvoz.js`, `js/xlsx.js`) i ne sprema se na poslužitelj.
 
 ## Članarina
 
@@ -45,11 +47,11 @@ Kod promjene grupe staro članstvo dobiva status *Premješten*, a novo se otvara
 
 ## Dolasci u Excel
 
-*Popis treninga → Izvezi dolaske u Excel* (administrator i uprava) izvozi jednu trening grupu za odabrano razdoblje od–do. List *Dolasci* je tablica sportaš × trening: ćelija sadrži 1 ili 0, a prikazuje se kao ✓ ili –, pa su zbrojevi i postotci formule. Prazna ćelija znači da sportaš tog dana nije bio na popisu grupe. Gosti po RP-u stoje ispod i ne ulaze u postotak. List *Treninzi* ima jedan redak po treningu s popisom odsutnih, a list *Po mjesecima* pojavljuje se kad razdoblje obuhvaća više mjeseci.
+*Popis treninga → Izvezi dolaske u Excel* (administrator) izvozi jednu trening grupu za odabrano razdoblje od–do. List *Dolasci* je tablica sportaš × trening: ćelija sadrži 1 ili 0, a prikazuje se kao ✓ ili –, pa su zbrojevi i postotci formule. Siva prazna ćelija znači da sportaš tog dana nije bio na popisu grupe, npr. upisan je kasnije ili je već ispisan. Gosti po RP-u stoje ispod i ne ulaze u postotak. List *Treninzi* ima jedan redak po treningu s popisom odsutnih, a list *Po mjesecima* pojavljuje se kad razdoblje obuhvaća više mjeseci.
 
 ## Liječnički pregledi i datumi
 
-Datum liječničkog upisuju samo administrator i uprava, skupno ili pojedinačno; trener ga vidi. Sva polja za datum idu redom dan, mjesec, godina (`js/datum.js`), neovisno o jeziku uređaja. U tablici je format `dd.mm.yyyy`.
+Datum liječničkog upisuje samo administrator, skupno ili pojedinačno; trener ga vidi. Sva polja za datum idu redom dan, mjesec, godina (`js/datum.js`), neovisno o jeziku uređaja. U tablici je format `dd.mm.yyyy`.
 
 ## Obavijesti e-poštom
 

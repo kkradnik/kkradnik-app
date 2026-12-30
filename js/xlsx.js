@@ -32,9 +32,10 @@ function zip(files) {
 
 // Izgled ćelija u slobodno složenim listovima (redni broj u cellXfs)
 export const S = { zaglavlje: 1, datum: 2, tekst: 3, naslov: 4, opis: 5, zagSred: 6, broj: 7, posto: 8, dolazak: 9, zbrojT: 10, zbroj: 11, zbrojP: 12, odjeljak: 13, prelom: 14, dan: 15, zagLijevo: 16 };
-// Uvjetno oblikovanje: prisutan (1) žuto, postotak kao traka u ćeliji, postotak kao nijansa
+// Uvjetno oblikovanje: prisutan (1) žuto, prazna ćelija sivo, postotak kao traka u ćeliji, postotak kao nijansa
 export const UVJET = {
   prisutan: (a, p) => `<cfRule type="expression" dxfId="0" priority="${p}"><formula>${a.split(':')[0]}=1</formula></cfRule>`,
+  prazno: (a, p) => `<cfRule type="expression" dxfId="1" priority="${p}"><formula>LEN(${a.split(':')[0]})=0</formula></cfRule>`,
   traka: (a, p) => `<cfRule type="dataBar" priority="${p}"><dataBar><cfvo type="num" val="0"/><cfvo type="num" val="1"/><color rgb="FFFFC928"/></dataBar></cfRule>`,
   nijansa: (a, p) => `<cfRule type="colorScale" priority="${p}"><colorScale><cfvo type="num" val="0.3"/><cfvo type="num" val="1"/><color rgb="FFFFFFFF"/><color rgb="FFFFC928"/></colorScale></cfRule>`
 };
@@ -81,7 +82,7 @@ export function xlsx(listovi) {
       [0, 1, 0, 2], [0, 1, 0, 2, 'horizontal="center"'], [9, 1, 0, 2, 'horizontal="center"'], [0, 1, 3, 0], [0, 0, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'],
       [164, 0, 0, 1, 'horizontal="left" vertical="center"'], [0, 1, 2, 0, 'horizontal="left" vertical="center"']]
       .map(([n, f, i, b, a]) => `<xf numFmtId="${n}" fontId="${f}" fillId="${i}" borderId="${b}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"${a ? ` applyAlignment="1"><alignment ${a}/></xf>` : '/>'}`).join('') + '</cellXfs>'
-    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="1"><dxf><font><b/><color rgb="FF1B1A18"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFFE9A8"/><bgColor rgb="FFFFE9A8"/></patternFill></fill></dxf></dxfs></styleSheet>';
+    + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="2"><dxf><font><b/><color rgb="FF1B1A18"/></font><fill><patternFill patternType="solid"><fgColor rgb="FFFFE9A8"/><bgColor rgb="FFFFE9A8"/></patternFill></fill></dxf><dxf><fill><patternFill patternType="solid"><fgColor rgb="FFD0D0D0"/><bgColor rgb="FFD0D0D0"/></patternFill></fill></dxf></dxfs></styleSheet>';
   const files = [
     ['[Content_Types].xml', `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}sheet.main+xml"/>${stranice.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${T}worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="${T}styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="${T}sharedStrings+xml"/></Types>`],
     ['_rels/.rels', `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
