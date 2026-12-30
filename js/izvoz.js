@@ -23,7 +23,7 @@ const kontakt = [
 ];
 const pracenje = p => [
   ['U grupi od', 'd', r => spoji(r.ms, m => m.od, p.kratko, v => v && fmt(v))], ['Ispisan dana', 'd', r => spoji(r.ms, m => m.do, p.kratko, v => v && fmt(v))],
-  ['Zadnji dolazak', 'd', r => p.zadnji(r.c.id)], ['Dolasci u 4 tjedna (%)', 'n', r => spoji(r.ms, m => p.postotak(m.clan, m.grupa), p.kratko, v => v === null ? '' : v + '%')],
+  ['Zadnji dolazak', 'd', r => p.zadnji(r.c.id)], ['Dolasci zadnjih mjesec dana (%)', 'n', r => spoji(r.ms, m => p.postotak(m.clan, m.grupa), p.kratko, v => v === null ? '' : v + '%')],
   ['Članarina mjesečno (€)', 'n', r => p.clanarina(r.c.id).iznos], ['Dijete u obitelji', 'n', r => p.clanarina(r.c.id).red], ['Izuzeće od članarine', 't', r => p.clanarina(r.c.id).izuzece]
 ];
 const napomena = ['Napomena', 't', r => r.c.nap];
