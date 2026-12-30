@@ -40,7 +40,7 @@ var TABLICE = {
     roditelj: ['Roditelj (ime)', 't'], tel: ['Roditelj (telefon)', 't'], email: ['Roditelj (email)', 't'],
     k2ime: ['Drugi kontakt (ime)', 't'], k2tel: ['Drugi kontakt (telefon)', 't'], k2email: ['Drugi kontakt (email)', 't'],
     lij: ['Liječnički vrijedi do', 'd'], vis: ['Visina (cm)', 'n'], tez: ['Težina (kg)', 'n'], vel: ['Veličina dresa', 't'],
-    reg: ['Reg. iskaznica', 't'], rp: ['RP *', 't'], privola: ['Privola roditelja', 't'], nap: ['Napomena', 't'],
+    reg: ['Reg. iskaznica', 't'], rp: ['RP *', 't'], nap: ['Napomena', 't'],
     komu: ['Ime na ispričnici (komu)', 't', 1] } },
   clanstva: { list: 'Članstva', polja: {
     clan: ['ClanID', 't'], _ime: ['Ime i prezime*', 't'], grupa: ['GrupaID', 't'], _grupa: ['Grupa (za čitanje)', 't'],
@@ -769,11 +769,9 @@ function posaljiRegistraciju(k, d) {
   provjeri(m.status === 'Probni', 'Zahtjev se šalje samo za dijete na probnim treninzima.');
   provjeri(!citaj('registracije').some(function (r) { return r.clan === c.id && r.status === 'Poslano'; }), 'Zahtjev za ovo dijete već je poslan.');
   var o = provjeriPolja(d.polja, jeAdmin(k) ? POLJA_CLANA : POLJA_TRENERA);
-  o.privola = 'DA'; // trener potvrđuje privolu u obrascu
   ['ime', 'prezime', 'oib', 'adresa', 'mjesto', 'drzava', 'dob', 'spol', 'roditelj', 'tel'].forEach(function (p) {
     provjeri((p in o ? o[p] : c[p]) !== '', 'Nedostaje obavezno polje: ' + TABLICE.clanovi.polja[p][0] + '.');
   });
-  provjeri(d.privola === true, 'Potvrdite da je roditelj dao privolu.');
   spremiPolja(c, o);
   var r = { id: noviId('registracije', 'id', 'R')(), poslano: sada(), trener: k.email, clan: c.id, grupa: d.grupa, status: 'Poslano', obradio: '', obradjeno: '' };
   dodaj('registracije', [r]);

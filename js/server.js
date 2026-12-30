@@ -80,6 +80,7 @@ export const api = {
   moveMembers: (clanovi, iz, u) => call('premjesti', { clanovi, iz, u }),
   newSeason: async sezona => { await call('novaSezona', { sezona }); await refresh(); },
   saveMedical: (datum, clanovi) => call('upisiLijecnicki', { datum, clanovi }),
+  // privola: traži je samo poslužitelj stariji od 30. 12. 2026.; privolu roditelj potpisuje na papiru
   register: (clan, grupa, polja) => call('posaljiRegistraciju', { clan, grupa, polja, privola: true }),
   registered: id => call('registracijaUpisana', { id }),
   requestExcuse: (datum, razlog, izbor) => call('traziIspricnicu', { datum, razlog, izbor }),

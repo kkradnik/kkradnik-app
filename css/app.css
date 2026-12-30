@@ -156,10 +156,12 @@ table.data{border-collapse:collapse;font-size:var(--t-sm);font-variant-numeric:t
 .banner{background:var(--yel-soft);border-radius:12px;padding:12px 14px;margin-top:14px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
 .form .full{grid-column:1/-1}
+fieldset.form{border:0;margin:0;padding:0}
+.form[hidden]{display:none}
 @media(max-width:520px){.form{grid-template-columns:minmax(0,1fr)}}
 .req-mark{color:var(--red)}
 .chk{display:flex;gap:12px;align-items:flex-start;margin-top:16px;font-weight:500}
-.chk input{width:24px;height:24px;min-height:0;flex:none;margin-top:2px}
+.chk input{width:24px;height:24px;min-height:0;flex:none;margin-top:2px;accent-color:var(--ink)}
 .kv{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:8px;align-items:center;min-height:44px;padding:4px 0;border-bottom:1px solid var(--line)}
 .kv span{color:var(--mut);font-size:14px}
 .kv b{font-weight:600;overflow-wrap:anywhere}
