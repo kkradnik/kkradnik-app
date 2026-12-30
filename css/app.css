@@ -198,7 +198,6 @@ input[disabled],select[disabled]{background:var(--card);color:var(--mut)}
 .ili .btn{flex:none}
 .data.isp th{padding:12px 10px;font-weight:600}
 .data .dugo{white-space:normal;min-width:220px}
-.pill.dugi{padding:6px 14px;font-size:14px;text-align:left;border-radius:18px;line-height:1.3}
 .grp{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:8px 0;background:none;border:0;border-bottom:1px solid var(--line);text-align:left}
 .grp b{flex:1;font-weight:600}
 .grp small{color:var(--red);font-weight:600;font-size:14px;white-space:nowrap}

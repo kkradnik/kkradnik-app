@@ -887,17 +887,13 @@ function birac(gs, clanovi, gosti = () => []) {
     <div class="pickl">${gs.map(g => !vise ? popis(g) : `<button type="button" class="grp" data-act="opengrp" data-g="${g.id}" aria-expanded="false" aria-controls="gl-${g.id}"><span class="strelica" aria-hidden="true"></span><b>${esc(g.naziv)}</b><small data-broj="${g.id}"></small></button><div class="grp-l" id="gl-${g.id}" hidden>${popis(g)}</div>`).join('')}</div>`;
 }
 const RAZLOG_PRIMJER = 'odlaska u Varaždin i odigravanja utakmice Prve regionalne lige kadeta M16 protiv KK Varteks';
-// Zajednički dio zahtjeva trenera i ispričnice koju administrator izrađuje sam: datum, razlog i zadnji razlozi za brzi odabir
-function poljaIspr(prijasnje) {
-  const used = [...new Set(prijasnje.map(r => r.razlog).reverse())].slice(0, 3);
-  return `<label for="e-datum-t">Datum izostanka s nastave</label>${datumPolje('e-datum', iso(nextWeekday(today, 1)), { req: true })}
-    <label for="e-razlog">Izostanak s nastave zbog…</label><textarea id="e-razlog" required maxlength="220" placeholder="npr. ${RAZLOG_PRIMJER}"></textarea>
-    ${used.length ? `<div class="pills" style="margin-top:8px">${used.map(u => `<button type="button" class="pill dugi" data-act="reason">${esc(u)}</button>`).join('')}</div>` : ''}`;
-}
+// Zajednički dio zahtjeva trenera i ispričnice koju administrator izrađuje sam: datum i razlog
+const poljaIspr = () => `<label for="e-datum-t">Datum izostanka s nastave</label>${datumPolje('e-datum', iso(nextWeekday(today, 1)), { req: true })}
+    <label for="e-razlog">Izostanak s nastave zbog…</label><textarea id="e-razlog" required maxlength="220" placeholder="npr. ${RAZLOG_PRIMJER}"></textarea>`;
 const biracIspr = () => birac(myGroups(), g => membersOf(g.id).filter(m => ['Aktivan', 'Probni'].includes(m.status)).map(m => ({ c: m.c })), g => poRpu(g.id).map(x => ({ c: x.c, opis: `član grupe ${kratkoG(x.m.grupa)}` })));
 function sheetExcuse() {
   ePick = new Map();
-  openSheet(`<h3>Zahtjev za ispričnicu</h3><form id="f-exc">${poljaIspr(db.ispricnice.filter(r => r.trener === user.email))}
+  openSheet(`<h3>Zahtjev za ispričnicu</h3><form id="f-exc">${poljaIspr()}
     ${biracIspr()}
     <div class="letter" id="e-tekst" hidden></div>
     <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Pošalji zahtjev</button></div></form>`);
@@ -912,7 +908,7 @@ function sheetExcuse() {
 function sheetMakeExcuse(cid, gid) {
   if (!isAdmin()) return;
   ePick = new Map(cid ? [[cid, gid]] : []);
-  openSheet(`<h3>Nova ispričnica</h3>${cid ? `<p class="meta" style="margin-top:-6px">${esc(punoIme(clan(cid)))} · ${esc(kratkoG(gid))}</p>` : ''}<form id="f-exc">${poljaIspr(db.ispricnice)}
+  openSheet(`<h3>Nova ispričnica</h3>${cid ? `<p class="meta" style="margin-top:-6px">${esc(punoIme(clan(cid)))} · ${esc(kratkoG(gid))}</p>` : ''}<form id="f-exc">${poljaIspr()}
     ${cid ? '' : biracIspr()}
     <div id="e-stavke"></div>
     <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Izradi ispričnicu</button></div></form>`);
@@ -1114,7 +1110,6 @@ document.addEventListener('click', e => {
   else if (a === 'makeexcuse') sheetMakeExcuse(el.dataset.c, el.dataset.g);
   else if (a === 'switch') sheetSwitch();
   else if (a === 'asuser') { setUser(db.korisnici.find(u => u.email === el.dataset.e)); showUser(); closeSheet(); gFilter = 'aktivni'; search = ''; eFilter = eGrupa = eTrazi = lFilter = ''; toast(`Prikaz za: ${user.ime} (${user.uloga})`); go('pocetna'); }
-  else if (a === 'reason') { $('#e-razlog').value = el.textContent; excusePreview(); }
   else if (a === 'opengrp') { const open = el.getAttribute('aria-expanded') !== 'true'; el.setAttribute('aria-expanded', open); $('#gl-' + el.dataset.g).hidden = !open; }
   else if (a === 'pickc') { ePick.has(el.dataset.c) ? ePick.delete(el.dataset.c) : ePick.set(el.dataset.c, el.dataset.g); syncPick(); }
   else if (a === 'pickgrp') {
