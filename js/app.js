@@ -236,9 +236,32 @@ function tableOf(ms, cols = COLS) {
     return (col[3] === 'n' ? x - y : String(x).localeCompare(String(y), 'hr')) * tSort.d;
   });
   const show = (c, v) => v === '' || v === null ? '' : c[3] === 'd' ? fmt(v) : v;
-  return `<div class="scroll"><table class="data"><thead><tr>${cols.map(c => `<th${c[0] === tSort.k ? ` aria-sort="${tSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-act="sort" data-k="${c[0]}">${c[1]}</button></th>`).join('')}</tr></thead>
-    <tbody>${rows.map(r => `<tr>${cols.map((c, i) => i === 0 ? `<td><a href="#clan-${r.m.c.id.toLowerCase()}">${esc(r.v[i])}</a></td>` : c[0] === 'status' ? `<td>${badge(r.v[i])}</td>` : `<td>${esc(show(c, r.v[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+  return `<div class="tablica"><div class="scroll"><table class="data"><thead><tr>${cols.map(c => `<th${c[0] === tSort.k ? ` aria-sort="${tSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-act="sort" data-k="${c[0]}">${c[1]}</button></th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${cols.map((c, i) => i === 0 ? `<td><a href="#clan-${r.m.c.id.toLowerCase()}">${esc(r.v[i])}</a></td>` : c[0] === 'status' ? `<td>${badge(r.v[i])}</td>` : `<td>${esc(show(c, r.v[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
     <p class="muted" style="font-size:14px">${ms.length} u prikazu · klik na naslov stupca sortira, drugi klik obrće redoslijed · klik na prezime otvara karticu</p>`;
+}
+/* Zaglavlje tablice ostaje na vrhu dok se popis pomiče prema dolje. Tablica se vodoravno pomiče u svom okviru, pa position:sticky na pravom
+   zaglavlju ne vrijedi za pomicanje stranice. Zato iznad nje stoji kopija koja se pokaže čim pravo zaglavlje ode s ekrana. */
+let pratiSirinu = null, zalijepi = () => {};
+function pripremiTablicu() {
+  pratiSirinu?.disconnect(); zalijepi = () => {};
+  const okvir = $('.tablica');
+  if (!okvir) return;
+  const sc = okvir.querySelector('.scroll'), t = sc.querySelector('table'), glava = document.createElement('div'), kopija = t.cloneNode(false);
+  kopija.append(t.tHead.cloneNode(true));
+  kopija.querySelectorAll('button').forEach(b => { b.tabIndex = -1; }); // tipkovnicom i čitačem ekrana koristi se pravo zaglavlje
+  glava.className = 'tablica-glava'; glava.setAttribute('aria-hidden', 'true'); glava.append(kopija); okvir.prepend(glava);
+  const poravnaj = () => { glava.scrollLeft = sc.scrollLeft; };
+  const sirine = () => {
+    const c = kopija.tHead.rows[0].cells;
+    kopija.style.width = `${t.getBoundingClientRect().width}px`;
+    [...t.tHead.rows[0].cells].map(x => x.getBoundingClientRect().width).forEach((w, i) => { c[i].style.width = `${w}px`; });
+    poravnaj();
+  };
+  zalijepi = () => { glava.classList.toggle('stoji', okvir.getBoundingClientRect().top < $('#main').getBoundingClientRect().top); };
+  sc.addEventListener('scroll', poravnaj, { passive: true });
+  pratiSirinu = new ResizeObserver(sirine); pratiSirinu.observe(t);
+  sirine(); zalijepi();
 }
 function vGroups() {
   const gs = myGroups();
@@ -417,7 +440,7 @@ function excusesHtml() {
   const f = eFilter || (all.some(F.otvoreno) ? 'otvoreno' : 'izdano');
   const broj = k => k === 'izdano' && seesAll() ? visibleExcuses().filter(r => r.status === 'Izdano').length : all.filter(F[k]).length;
   const shown = all.filter(F[f]);
-  return `<p class="meta">${seesAll() ? 'Treneri traže ispričnice za školu. Nakon odobrenja izrađuje se PDF za svakog sportaša, a trener ga preuzima u aplikaciji. Ispričnicu možete napraviti i sami, bez zahtjeva trenera.' : 'Zatražite ispričnicu za školu. Kad je administrator odobri, ovdje preuzimate PDF i šaljete ga roditelju.'}</p>
+  return `${seesAll() ? '' : '<p class="meta">Zatražite ispričnicu za školu. Kad je administrator odobri, ovdje preuzimate PDF i šaljete ga roditelju.</p>'}
     <div class="btns">${isAdmin() ? `<button class="btn red" data-act="makeexcuse">${IK_ISPR}Napravi ispričnicu</button>` : `<button class="btn red" data-act="newexcuse">${IK_ISPR}Zatraži ispričnicu</button>`}</div>
     <div class="chips" role="group" aria-label="Filtar ispričnica">${Object.keys(F).map(k => `<button class="pill" data-act="efilter" data-f="${k}" aria-pressed="${k === f}">${L[k]} (${broj(k)})</button>`).join('')}</div>
     ${f === 'izdano' && seesAll() ? issuedHtml() : shown.length ? shown.map(rs => excuseCard(rs)).join('') : '<p class="empty">Nema zahtjeva.</p>'}`;
@@ -532,7 +555,7 @@ function regsHtml() {
       : `<p style="margin:8px 0 0"><a href="#clan-${c.id.toLowerCase()}" style="color:var(--ink);font-weight:600">Otvori karticu djeteta</a></p>`}
     </div>`;
   };
-  return `<p class="meta">${seesAll() ? 'Zahtjev se ispunjava kad probno dijete nastavlja trenirati. Nakon upisa u Som Sport označite zahtjev, a dijete postaje aktivni član.' : 'Kad probno dijete nastavlja trenirati, ispunite zahtjev. Administrator ga upisuje u Som Sport i dobivate obavijest.'}</p>
+  return `${seesAll() ? '' : '<p class="meta">Kad probno dijete nastavlja trenirati, ispunite zahtjev. Administrator ga upisuje u Som Sport i dobivate obavijest.</p>'}
     ${trialsHtml()}
     <div class="chips" role="group" aria-label="Filtar registracija">${Object.keys(F).map(k => `<button class="pill" data-act="rfilter" data-f="${k}" aria-pressed="${k === rFilter}">${L[k]} (${all.filter(F[k]).length})</button>`).join('')}</div>
     ${shown.length ? shown.map(card).join('') : '<p class="empty">Nema zahtjeva.</p>'}`;
@@ -741,6 +764,7 @@ function render() {
   const n = alertCount(), dot = $('#alert-dot');
   dot.hidden = !n; dot.textContent = n;
   view.classList.toggle('wide', seesAll() && ((/^(grupa-|aktivni$)/.test(h) && gMode === 'tablica') || Boolean($('table.isp'))));
+  pripremiTablicu();
   const o = seesAll() ? openRequests().length + openRegs().length : 0, idot = $('#isp-dot');
   idot.hidden = !o; idot.textContent = o;
 }
@@ -1167,7 +1191,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !bg.hidden
 // S kartice ili obrasca otvorenog s popisa na početnoj tipka natrag vodi na isti popis, na isto mjesto i s istim filtrom.
 let clanOd = '', popisY = 0;
 const PODSTRANICA = /^(clan|uredi|registracija|ispricnica)-/, hashOd = url => new URL(url).hash.slice(1).toLowerCase();
-$('#main').addEventListener('scroll', () => { if (Object.hasOwn(POPISI, location.hash.slice(1))) popisY = $('#main').scrollTop; }, { passive: true });
+$('#main').addEventListener('scroll', () => { zalijepi(); if (Object.hasOwn(POPISI, location.hash.slice(1))) popisY = $('#main').scrollTop; }, { passive: true });
 addEventListener('hashchange', e => {
   const od = hashOd(e.oldURL), natrag = Object.hasOwn(POPISI, hashOd(e.newURL)) && PODSTRANICA.test(od), y = natrag ? popisY : 0;
   if (Object.hasOwn(POPISI, od)) clanOd = od; else if (!PODSTRANICA.test(od)) clanOd = '';

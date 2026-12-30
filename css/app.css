@@ -144,6 +144,14 @@ body:has(.bar-save) .toast{bottom:calc(144px + env(safe-area-inset-bottom,0px))}
 .seg button{min-height:44px;padding:0 16px;border:0;border-radius:9px;background:none;font-weight:600}
 .seg button[aria-pressed=true]{background:var(--bg);box-shadow:0 1px 2px rgb(0 0 0/.14)}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:12px;border:1px solid var(--line);border-radius:12px}
+/* Kopija zaglavlja leži preko tablice (ista ćelija mreže) i vidi se samo dok pravo zaglavlje nije na ekranu. */
+.tablica{display:grid;grid-template-columns:minmax(0,1fr);margin-top:12px}
+.tablica>*{grid-area:1/1}
+.tablica .scroll{margin-top:0}
+.tablica-glava{position:sticky;top:0;z-index:2;align-self:start;overflow:hidden;visibility:hidden;border-inline:1px solid var(--line);box-shadow:0 1px 0 var(--line),0 6px 12px rgb(0 0 0/.08)}
+.tablica-glava.stoji{visibility:visible}
+.tablica-glava table{table-layout:fixed}
+.tablica td a{scroll-margin-top:60px}
 table.data{border-collapse:collapse;font-size:var(--t-sm);font-variant-numeric:tabular-nums;min-width:100%;white-space:nowrap}
 .data th{background:var(--card);text-align:left;padding:0}
 .data th button{display:flex;align-items:center;gap:4px;width:100%;min-height:44px;padding:0 10px;border:0;background:none;font-weight:600;text-align:left}
