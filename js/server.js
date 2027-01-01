@@ -66,6 +66,8 @@ function apply(p) {
   for (const kl of ['sluzbene', 'pomocni', 'utakmice']) if (p[kl]) upsert(db[kl], p[kl], byId);
   if (p.obrisaneUtakmice) db.utakmice = db.utakmice.filter(u => !p.obrisaneUtakmice.includes(u.id));
   if (p.korisnici) db.korisnici = p.korisnici;
+  if (p.obavijesti) db.obavijesti = p.obavijesti;
+  Object.assign(db.postavke, p.postavke);
   if (p.grupe) db.grupe = p.grupe;
   Object.assign(db.imena, p.imena);
   touch();
@@ -98,6 +100,8 @@ export const api = {
   savePerson: (vrsta, id, polja) => call('spremiOsobu', { vrsta, id, polja }),
   saveMatch: d => call('spremiUtakmicu', d),
   deleteMatch: id => call('obrisiUtakmicu', { id }),
+  saveRules: polja => call('spremiPravila', { polja }),
+  saveNotifications: (kome, polja) => call('spremiObavijesti', { kome, polja }),
   addUser: u => call('dodajKorisnika', u),
   updateUser: u => call('urediKorisnika', u),
   signOutUser: async email => (await call('odjaviKorisnika', { email, t: Date.now() })).broj

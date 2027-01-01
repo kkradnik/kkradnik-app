@@ -28,6 +28,25 @@ var FUNKCIJE = ['Zapisničar', 'Statističar', 'Zapisničar i statističar']; //
 var NATJECANJA = [{ naziv: 'Seniori - Prva muška liga', stat: true }, { naziv: 'Seniori - Druga liga', stat: false }]
   .concat(['M18', 'M16', 'M14', 'M13', 'M12', 'M11', 'U9', 'Z14', 'Z13'].map(function (n) { return { naziv: n, stat: false }; }));
 
+// Obavijesti e-poštom. za: tko ih može primati ('Klub' je adresa KLUB_MAIL). Dok se ne isključe, šalju se svima navedenima.
+// Zahtjev ne dobiva onaj tko ga je poslao, a odgovor na zahtjev dobiva samo on.
+var OBAVIJESTI = [
+  { id: 'status', naziv: 'Promjena statusa djeteta', opis: 'I kad se u grupu doda dijete na probi', za: ['Administrator', 'Klub'] },
+  { id: 'grupa', naziv: 'Promjena trening grupe', opis: 'Treneru samo kad dijete dođe u njegovu grupu', za: ['Administrator', 'Trener', 'Klub'] },
+  { id: 'registracija', naziv: 'Zahtjev za registraciju', opis: 'Trener je poslao podatke za Som Sport', za: ['Administrator'] },
+  { id: 'ispricnica', naziv: 'Zahtjev za ispričnicu', opis: 'Trener traži ispričnicu i čeka odobrenje', za: ['Administrator'] },
+  { id: 'upisano', naziv: 'Dijete upisano u Som Sport', opis: 'Odgovor na vlastiti zahtjev za registraciju', za: ['Administrator', 'Trener'] },
+  { id: 'odgovor', naziv: 'Ispričnica odobrena ili odbijena', opis: 'Odgovor na vlastiti zahtjev za ispričnicu', za: ['Trener'] },
+  { id: 'sezona', naziv: 'Početak nove sezone', opis: '', za: ['Administrator', 'Klub'] }
+];
+// Pravila koja se uređuju u aplikaciji: polje → [dio naziva u listu Postavke, naziv ako retka nema, najmanje, najviše]
+var PRAVILA = {
+  prvo: ['prvo dijete', 'Članarina - prvo dijete (€)', 0, 500], drugo: ['drugo dijete', 'Članarina - drugo dijete (€)', 0, 500],
+  trece: ['treće', 'Članarina - treće i svako sljedeće dijete (€)', 0, 500], km: ['udaljen', 'Besplatno ako je adresa udaljenija od (km)', 1, 500],
+  probni: ['probno', 'Probno razdoblje (broj treninga)', 1, 50],
+  zapisnik: ['zapisničar', 'Naknada po utakmici - zapisničar (€)', 0, 500], statistika: ['statističar', 'Naknada po utakmici - statističar (€)', 0, 500]
+};
+
 /* ---------- Opis baze ---------- */
 // polje: [naslov stupca, vrsta]; vrsta: t = tekst, d = datum, n = broj. Zvjezdica = naslov počinje tako.
 // Treća vrijednost 1: stupac dodan naknadno; ako ga u tablici nema, dodaje ga postavi(). novi: 1 isto vrijedi za cijeli list.
@@ -76,8 +95,11 @@ var TABLICE = {
   utakmice: { list: 'Utakmice', novi: 1, polja: {
     id: ['UtakmicaID', 't'], datum: ['Datum', 'd'], natjecanje: ['Natjecanje', 't'], protivnik: ['Protivnik', 't'],
     zap: ['Zapisničari (OsobaID)', 't'], _zap: ['Zapisničari (za čitanje)', 't'], stat: ['Statističari (OsobaID)', 't'], _stat: ['Statističari (za čitanje)', 't'],
-    nakZ: ['Naknada zapisničara (€)', 'n'], nakS: ['Naknada statističara (€)', 'n'], tko: ['Upisao (email)', 't'], vrijeme: ['Vrijeme upisa', 't'] } }
+    nakZ: ['Naknada zapisničara (€)', 'n'], nakS: ['Naknada statističara (€)', 'n'], tko: ['Upisao (email)', 't'], vrijeme: ['Vrijeme upisa', 't'] } },
+  // Kome: Administrator, Trener, Klub ili email korisnika. DA = prima, NE = ne prima, prazno = kao uloga.
+  obavijesti: { list: 'Obavijesti', novi: 1, polja: OBAVIJESTI.reduce(function (o, v) { o[v.id] = [v.naziv, 't']; return o; }, { kome: ['Kome', 't'] }) }
 };
+var SLUZBENO = ['sluzbene', 'pomocni', 'utakmice'];
 // Polja koja trener ili administrator smije mijenjati na kartici djeteta
 var POLJA_CLANA = ['ime', 'prezime', 'oib', 'adresa', 'mjesto', 'drzava', 'gradRod', 'drzavaRod', 'dob', 'spol', 'skola',
   'roditelj', 'tel', 'email', 'k2ime', 'k2tel', 'k2email', 'lij', 'vis', 'tez', 'vel', 'reg', 'rp', 'nap'];
@@ -134,7 +156,9 @@ var AKCIJE = {
   obrisiUtakmicu: obrisiUtakmicu,
   dodajKorisnika: dodajKorisnika,
   urediKorisnika: urediKorisnika,
-  odjaviKorisnika: odjaviKorisnika
+  odjaviKorisnika: odjaviKorisnika,
+  spremiPravila: spremiPravila,
+  spremiObavijesti: spremiObavijesti
 };
 
 function obradi(z) {
@@ -381,17 +405,36 @@ function postavkeKluba() {
   var sh = baza().getSheetByName('Postavke'), p = { prvo: 25, drugo: 10, trece: 0, km: 25, probni: 5, sezona: '', pocetak: '', zapisnik: 7, statistika: 20 };
   if (!sh || sh.getLastRow() < 2) return p;
   sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
-    var n = String(r[0]).toLowerCase(), v = r[1];
-    if (n.indexOf('prvo dijete') >= 0) p.prvo = Number(v);
-    else if (n.indexOf('drugo dijete') >= 0) p.drugo = Number(v);
-    else if (n.indexOf('treće') >= 0) p.trece = Number(v);
-    else if (n.indexOf('udaljen') >= 0) p.km = Number(v);
-    else if (n.indexOf('probno') >= 0) p.probni = Number(v) || 5;
-    else if (n.indexOf('naknada') >= 0 && izCelije(v, 'n') !== '') p[n.indexOf('statisti') >= 0 ? 'statistika' : 'zapisnik'] = izCelije(v, 'n');
+    var n = String(r[0]).toLowerCase(), v = r[1], f = pravilo(n), b = izCelije(v, 'n');
+    if (f === 'probni') p.probni = b || 5;
+    else if (f === 'zapisnik' || f === 'statistika') { if (b !== '') p[f] = b; }
+    else if (f) p[f] = b || 0;
     else if (n.indexOf('početak sezone') >= 0) p.pocetak = uDatum(v);
     else if (n.indexOf('sezona') >= 0) p.sezona = String(v);
   });
   return p;
+}
+function pravilo(naziv) { var n = String(naziv).toLowerCase(); return Object.keys(PRAVILA).filter(function (f) { return n.indexOf(PRAVILA[f][0]) >= 0; })[0] || ''; }
+
+// Članarina, probno razdoblje i naknade: isto što i ručna izmjena u listu Postavke. Formule članarina same uzimaju novi iznos.
+function spremiPravila(k, d) {
+  trazi(jeAdmin(k));
+  var o = {}, sh = baza().getSheetByName('Postavke'), polja = d.polja || {}, redovi = {};
+  provjeri(sh, 'U tablici nedostaje list "Postavke".');
+  Object.keys(polja).forEach(function (f) {
+    provjeri(Object.prototype.hasOwnProperty.call(PRAVILA, f), 'Neispravan zahtjev.');
+    var v = polja[f], x = PRAVILA[f];
+    provjeri(typeof v === 'number' && v === Math.floor(v) && v >= x[2] && v <= x[3], x[1] + ': upišite cijeli broj od ' + x[2] + ' do ' + x[3] + '.');
+    o[f] = v;
+  });
+  sh.getRange(1, 1, sh.getLastRow(), 1).getValues().forEach(function (r, i) { var f = i && pravilo(r[0]); if (f && !redovi[f]) redovi[f] = i + 1; });
+  Object.keys(o).forEach(function (f) {
+    if (!redovi[f]) { redovi[f] = sh.getLastRow() + 1; sh.getRange(redovi[f], 1).setValue(PRAVILA[f][1]); }
+    sh.getRange(redovi[f], 2).setNumberFormat(FORMAT_.n).setValue(o[f]);
+  });
+  SpreadsheetApp.flush();
+  MEM_ = {};
+  return { patch: { postavke: postavkeKluba(), clanarine: citaj('clanarine').map(bez) } };
 }
 
 function ucitaj(k) {
@@ -450,6 +493,7 @@ function ucitaj(k) {
     out.utakmice = citaj('utakmice').filter(function (u) { return !p.pocetak || u.datum >= p.pocetak; }).map(utakmicaVan);
     out.natjecanja = NATJECANJA;
   }
+  if (jeAdmin(k)) out.obavijesti = obavijestiVan();
   var mapa = jeAdmin(k) && PropertiesService.getScriptProperties().getProperty('MAPA_PDF');
   if (mapa) out.mapaPdf = 'https://drive.google.com/drive/folders/' + mapa;
   // Imena uz mailove: samo ona koja se u ovim podacima stvarno pojavljuju
@@ -738,7 +782,7 @@ function upisiLijecnicki(k, d) {
 }
 
 /* ---------- Službene osobe, zapisnik i statistika (samo administrator) ---------- */
-function imaSluzbeno() { return Object.keys(TABLICE).every(function (kl) { return !TABLICE[kl].novi || baza().getSheetByName(TABLICE[kl].list); }); }
+function imaSluzbeno() { return SLUZBENO.every(function (kl) { return baza().getSheetByName(TABLICE[kl].list); }); }
 function traziSluzbeno(k) {
   trazi(jeAdmin(k));
   provjeri(imaSluzbeno(), 'U bazi još nema listova za službene osobe. U Apps Scriptu jednom pokrenite funkciju postavi.');
@@ -857,8 +901,8 @@ function premjesti(k, d) {
   var cl = ispis && imena.length ? nakonStatusa(ids) : { redci: [], opis: '' };
   if (imena.length) {
     var naslov = ispis ? 'Ispis iz kluba: ' : 'Promjena grupe: ', kamo = ispis ? grupe[d.iz].kratko : grupe[d.iz].kratko + ' → ' + grupe[d.u].kratko;
-    var treneri = ispis ? [] : sviKorisnici().filter(function (x) { return x.aktivan && x.uloga === 'Trener' && x.grupe.indexOf(d.u) >= 0; }).map(function (x) { return x.email; });
-    posalji(mailoviAdmina().concat(POSTAVKE.KLUB_MAIL, treneri), naslov + (imena.length === 1 ? imena[0] + ', ' + kamo : kamo + ' (' + imena.length + ')'),
+    var treneri = ispis ? [] : sviKorisnici().filter(function (x) { return x.aktivan && x.uloga === 'Trener' && x.grupe.indexOf(d.u) >= 0 && prima(x, 'grupa'); }).map(function (x) { return x.email; });
+    posalji(adminiZa('grupa').concat(klubZa('grupa'), treneri), naslov + (imena.length === 1 ? imena[0] + ', ' + kamo : kamo + ' (' + imena.length + ')'),
       naslov + kamo + '\nPromijenio/la: ' + k.ime + '\n\nSportaši (' + imena.length + '):\n' + imena.join('\n') + (cl.opis && !treneri.length ? '\n\n' + cl.opis : ''), ispis ? 'promjene' : 'grupa-' + d.u.toLowerCase());
   }
   return { patch: { clanstva: clanstva.map(bez), promjene: zapisi.map(bez).reverse(), registracije: regs, clanarine: cl.redci, imena: imeKorisnika(k) } };
@@ -884,7 +928,7 @@ function novaSezona(k, d) {
   if (imaSluzbeno()) citaj('pomocni').forEach(function (x) { promijeni('pomocni', x, { preZ: '', preS: '' }); });
   upisiPostavku('Sezona', d.sezona);
   upisiPostavku('Početak sezone', danas());
-  posalji(mailoviAdmina().concat(klubMail()), 'Započeta sezona ' + d.sezona, k.ime + ' je započeo/la sezonu ' + d.sezona + '. RP obrasci su ispražnjeni, a baza prošle sezone spremljena je kao arhiva na klupskom Driveu.', 'vise');
+  posalji(adminiZa('sezona').concat(klubZa('sezona')), 'Započeta sezona ' + d.sezona, k.ime + ' je započeo/la sezonu ' + d.sezona + '. RP obrasci su ispražnjeni, a baza prošle sezone spremljena je kao arhiva na klupskom Driveu.', 'vise');
   return { osvjezi: true };
 }
 
@@ -900,7 +944,7 @@ function posaljiRegistraciju(k, d) {
   spremiPolja(c, o);
   var r = { id: noviId('registracije', 'id', 'R')(), poslano: sada(), trener: k.email, clan: c.id, grupa: d.grupa, status: 'Poslano', obradio: '', obradjeno: '' };
   dodaj('registracije', [r]);
-  javiAdminima(k, 'Zahtjev za registraciju: ' + c.ime + ' ' + c.prezime,
+  javiAdminima(k, 'registracija', 'Zahtjev za registraciju: ' + c.ime + ' ' + c.prezime,
     k.ime + ' je ispunio/la zahtjev za registraciju. Podaci čekaju upis u Som Sport.\n\nDijete: ' + c.ime + ' ' + c.prezime + '\nGrupa: ' + nazivGrupe(d.grupa), 'registracije');
   return { patch: { clanovi: [bez(c)], registracije: [bez(r)], imena: imeKorisnika(k) } };
 }
@@ -921,7 +965,7 @@ function registracijaUpisana(k, d) {
     patch.clanarine = cl.redci;
     javiStatus(c, r.grupa, 'Probni', 'Aktivan', k.ime, 'Upisan u Som Sport', cl.opis);
   }
-  javi(r.trener, k, 'Upisano: ' + c.ime + ' ' + c.prezime,
+  javi(r.trener, k, 'upisano', 'Upisano: ' + c.ime + ' ' + c.prezime,
     'Dijete ' + c.ime + ' ' + c.prezime + ' (' + nazivGrupe(r.grupa) + ') upisano je u Som Sport i sada je aktivni član.', 'clan-' + c.id.toLowerCase());
   return { patch: patch };
 }
@@ -954,7 +998,7 @@ function noveIspricnice(k, d) {
 function traziIspricnicu(k, d) {
   var redci = noveIspricnice(k, d), prvi = redci[0];
   dodaj('ispricnice', redci);
-  javiAdminima(k, 'Zahtjev za ispričnice za ' + hrDatum(d.datum) + ' (' + redci.length + ')',
+  javiAdminima(k, 'ispricnica', 'Zahtjev za ispričnice za ' + hrDatum(d.datum) + ' (' + redci.length + ')',
     k.ime + ' traži ispričnice za školu i čeka vaše odobrenje.\n\nDatum izostanka: ' + hrDatum(d.datum) + '\nIzostanak zbog: ' + prvi.razlog + '\nSportaši: ' +
     redci.map(function (r) { return puno(nadjiClana(r.clan)); }).join(', '), 'ispricnica-' + prvi.zahtjev.toLowerCase(), 'Pregledaj i odobri');
   return { patch: { ispricnice: redci.map(bez), imena: imeKorisnika(k) } };
@@ -1007,7 +1051,7 @@ function obradiIspricnicu(k, d) {
     promijeni('ispricnice', r, izmjene[i]);
     if (da && d.stavke[r.id].ispravljeno) clanovi.push(zapamtiOblik(r, izmjene[i]));
   });
-  javi(redci[0].trener, k, 'Ispričnice za ' + hrDatum(redci[0].datum) + (da ? ': odobrene' : ': odbijene'),
+  javi(redci[0].trener, k, 'odgovor', 'Ispričnice za ' + hrDatum(redci[0].datum) + (da ? ': odobrene' : ': odbijene'),
     da ? 'Vaš zahtjev za ispričnice je odobren. PDF za svakog sportaša preuzmite u aplikaciji i pošaljite roditelju.\n\nDatum izostanka: ' + hrDatum(redci[0].datum) +
       '\nIzostanak zbog: ' + redci[0].razlog + '\nBroj ispričnica: ' + redci.length
       : 'Vaš zahtjev za ispričnice je odbijen. Za razlog se javite administratoru.\n\nDatum izostanka: ' + hrDatum(redci[0].datum) + '\nIzostanak zbog: ' + redci[0].razlog,
@@ -1181,21 +1225,61 @@ function posalji(kome, naslov, tekst, stranica, gumb) {
 }
 // Testna baza (vidi napraviTestnuBazu) javlja samo administratorima, ne i na adresu kluba.
 function jeTest() { return PropertiesService.getScriptProperties().getProperty('TEST') === '1'; }
-function klubMail() { return jeTest() ? [] : [POSTAVKE.KLUB_MAIL]; }
-function mailoviAdmina() { return sviKorisnici().filter(function (x) { return x.aktivan && jeAdmin(x); }).map(function (x) { return x.email; }); }
-// Zahtjevi idu administratorima, osim onome tko je zahtjev poslao.
-function javiAdminima(k, naslov, tekst, stranica, gumb) {
-  posalji(mailoviAdmina().filter(function (m) { return kljucMaila(m) !== kljucMaila(k.email); }), naslov, tekst, stranica, gumb);
+function klubZa(vrsta) { return !jeTest() && prima('Klub', vrsta) ? [POSTAVKE.KLUB_MAIL] : []; }
+function adminiZa(vrsta) { return sviKorisnici().filter(function (x) { return x.aktivan && jeAdmin(x) && prima(x, vrsta); }).map(function (x) { return x.email; }); }
+
+// List Obavijesti: kome (uloga, Klub ili ključ maila) → { vrsta: true/false }. Bez lista i kod greške u njemu vrijedi: svi primaju sve.
+function pravilaObavijesti() {
+  var out = {};
+  if (!baza().getSheetByName(TABLICE.obavijesti.list)) return out;
+  try {
+    citaj('obavijesti').forEach(function (r) {
+      var x = out[grupaObavijesti(r.kome) ? r.kome : kljucMaila(r.kome)] = {};
+      OBAVIJESTI.forEach(function (v) { var s = r[v.id].toUpperCase(); if (s === 'DA' || s === 'NE') x[v.id] = s === 'DA'; });
+    });
+  } catch (err) { console.error('Obavijesti: ' + err); return {}; }
+  return out;
 }
-// Svaka promjena statusa ide svim administratorima i na adresu kluba, bez obzira na to tko ju je napravio.
+function grupaObavijesti(kome) { return ULOGE.concat('Klub').indexOf(kome) >= 0; }
+// x: korisnik ili 'Klub'. Postavka korisnika ima prednost pred postavkom njegove uloge.
+function prima(x, vrsta) {
+  var p = pravilaObavijesti(), svoje = (x.uloga && p[kljucMaila(x.email)]) || {}, uloga = p[x.uloga || 'Klub'] || {};
+  return vrsta in svoje ? svoje[vrsta] : uloga[vrsta] !== false;
+}
+function obavijestiVan() {
+  var p = pravilaObavijesti(), out = {};
+  ULOGE.concat('Klub').forEach(function (u) { out[u] = p[u] || {}; });
+  sviKorisnici().forEach(function (x) { var s = p[kljucMaila(x.email)]; if (s && Object.keys(s).length) out[x.email] = s; });
+  return { vrste: OBAVIJESTI, klub: POSTAVKE.KLUB_MAIL, pravila: out };
+}
+// d.kome: uloga, 'Klub' ili email korisnika; d.polja: vrsta → true, false ili null (kao uloga)
+function spremiObavijesti(k, d) {
+  trazi(jeAdmin(k));
+  var skupno = grupaObavijesti(d.kome), kor = skupno ? null : korisnikIzRetka(retakKorisnika(d.kome)), uloga = skupno ? d.kome : kor.uloga, o = {};
+  Object.keys(d.polja || {}).forEach(function (v) {
+    provjeri(OBAVIJESTI.some(function (x) { return x.id === v && x.za.indexOf(uloga) >= 0; }), 'Tu obavijest ne dobiva ta uloga.');
+    o[v] = d.polja[v] === true ? 'DA' : d.polja[v] === false ? 'NE' : '';
+  });
+  if (!baza().getSheetByName(TABLICE.obavijesti.list)) napraviList('obavijesti');
+  var r = citaj('obavijesti').filter(function (x) { return skupno ? x.kome === d.kome : kljucMaila(x.kome) === kljucMaila(kor.email); })[0];
+  if (r) promijeni('obavijesti', r, o);
+  else { o.kome = skupno ? d.kome : kor.email; dodaj('obavijesti', [o]); }
+  MEM_ = {};
+  return { patch: { obavijesti: obavijestiVan() } };
+}
+// Zahtjevi idu administratorima, osim onome tko je zahtjev poslao.
+function javiAdminima(k, vrsta, naslov, tekst, stranica, gumb) {
+  posalji(adminiZa(vrsta).filter(function (m) { return kljucMaila(m) !== kljucMaila(k.email); }), naslov, tekst, stranica, gumb);
+}
+// Promjena statusa ide administratorima i na adresu kluba, bez obzira na to tko ju je napravio.
 function javiStatus(c, gid, stari, novi, tko, nap, dodatak) {
-  posalji(mailoviAdmina().concat(klubMail()), 'Status: ' + puno(c) + ' → ' + novi,
+  posalji(adminiZa('status').concat(klubZa('status')), 'Status: ' + puno(c) + ' → ' + novi,
     'Promijenjen je status djeteta.\n\nDijete: ' + puno(c) + '\nGrupa: ' + nazivGrupe(gid) + '\nStatus: ' + stari + ' → ' + novi +
     '\nPromijenio/la: ' + tko + (nap ? '\nNapomena: ' + nap : '') + (dodatak ? '\n\n' + dodatak : ''), 'clan-' + c.id.toLowerCase());
 }
-function javi(email, k, naslov, tekst, stranica, gumb) {
+function javi(email, k, vrsta, naslov, tekst, stranica, gumb) {
   var x = nadjiKorisnika(email);
-  if (x && x.email !== k.email) posalji([x.email], naslov, tekst, stranica, gumb);
+  if (x && x.email !== k.email && prima(x, vrsta)) posalji([x.email], naslov, tekst, stranica, gumb);
 }
 
 /* ---------- Okidači ---------- */
@@ -1219,7 +1303,7 @@ function naIzmjenu(e) {
     djeca.push(m.clan);
   });
   if (djeca.length) { var cl = nakonStatusa(djeca); if (cl.opis) opis.push('', cl.opis); }
-  if (opis.length) posalji(mailoviAdmina().concat(klubMail()), djeca.length === 1 ? 'Status: ' + opis[0] : 'Statusi promijenjeni u tablici (' + djeca.length + ')',
+  if (opis.length) posalji(adminiZa('status').concat(klubZa('status')), djeca.length === 1 ? 'Status: ' + opis[0] : 'Statusi promijenjeni u tablici (' + djeca.length + ')',
     'Status je promijenjen izravno u Google tablici.\n\n' + opis.join('\n'), 'promjene');
 }
 
@@ -1292,15 +1376,18 @@ function noviList(ime, naslovi) {
   sh.setFrozenRows(1);
   return sh;
 }
+function napraviList(kl) {
+  var naslovi = Object.keys(TABLICE[kl].polja).map(function (p) { return TABLICE[kl].polja[p][0]; }), sh = noviList(TABLICE[kl].list, naslovi);
+  // naslovi izgledaju kao u ostalim listovima te tablice
+  baza().getSheetByName(TABLICE.registracije.list).getRange(1, 1).copyTo(sh.getRange(1, 1, 1, naslovi.length), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+  console.log('Dodan list "' + TABLICE[kl].list + '"');
+}
 // Dodaje listove i postavke koji su u kod uvedeni nakon što je tablica napravljena. U testnoj bazi puni ih izmišljenim osobama.
 function dopuniListove() {
   var novi = Object.keys(TABLICE).filter(function (kl) { return TABLICE[kl].novi && !baza().getSheetByName(TABLICE[kl].list); });
-  novi.forEach(function (kl) {
-    noviList(TABLICE[kl].list, Object.keys(TABLICE[kl].polja).map(function (p) { return TABLICE[kl].polja[p][0]; }));
-    console.log('Dodan list "' + TABLICE[kl].list + '"');
-  });
+  novi.forEach(napraviList);
   MEM_ = {};
-  if (jeTest() && novi.length === 3) { var pod = testneOsobe(); Object.keys(pod).forEach(function (kl) { dodaj(kl, pod[kl]); }); }
+  if (jeTest() && SLUZBENO.every(function (kl) { return novi.indexOf(kl) >= 0; })) { var pod = testneOsobe(); Object.keys(pod).forEach(function (kl) { dodaj(kl, pod[kl]); }); }
   var post = baza().getSheetByName('Postavke'), ima = post.getRange(1, 1, post.getLastRow(), 1).getValues().map(function (r) { return String(r[0]).toLowerCase(); });
   [['Naknada po utakmici - zapisničar (€)', 7], ['Naknada po utakmici - statističar (€)', 20]].forEach(function (r) {
     if (ima.indexOf(r[0].toLowerCase()) < 0) post.getRange(post.getLastRow() + 1, 1, 1, 2).setNumberFormats([['@', '0.##']]).setValues([r]);
@@ -1358,7 +1445,7 @@ function provjera() {
   } catch (err) { console.log('PAŽNJA: ' + err.message); }
   var bezReda = citaj('clanarine').filter(function (f) { return f.red === '' && f.izuzece === ''; }).length;
   if (bezReda) console.log('Članarina: ' + bezReda + ' djece još treba razvrstati po obiteljima (u aplikaciji: Više → Članarine i obitelji).');
-  console.log('Obavijesti o promjeni statusa: ' + mailoviAdmina().concat(klubMail()).join(', '));
+  console.log('Obavijesti o promjeni statusa: ' + adminiZa('status').concat(klubZa('status')).join(', '));
   var admini = {};
   kor.forEach(function (k) { if (jeAdmin(k)) admini[kljucMaila(k.email)] = 1; });
   admini[kljucMaila(ja)] = 1;

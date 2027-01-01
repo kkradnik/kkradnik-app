@@ -55,6 +55,10 @@ Vidi ih samo administrator: Grupe → *Službene osobe*.
 - Naknade su u listu Postavke (*Naknada po utakmici - zapisničar / statističar*). Iznos se pamti uz svaku utakmicu, pa promjena naknade ne mijenja već upisane utakmice.
 - Utakmice odrađene prije aplikacije upisuju se kao broj uz osobu i računaju po sadašnjoj naknadi. Nova sezona ih vraća na nulu.
 
+## Pravila kluba
+
+Članarina, probno razdoblje i naknade nalaze se u listu *Postavke*. Administrator ih mijenja u aplikaciji (Više → *Pravila kluba*) ili izravno u stupcu Vrijednost. Nazivi u prvom stupcu i redoslijed prva tri retka moraju ostati isti, jer se na njih oslanjaju formule članarina.
+
 ## Dolasci u Excel
 
 *Popis treninga → Izvezi dolaske u Excel* (administrator) izvozi jednu trening grupu za odabrano razdoblje od–do. List *Dolasci* je tablica sportaš × trening: ćelija sadrži 1 ili 0, a prikazuje se kao ✓ ili –, pa su zbrojevi i postotci formule. Siva prazna ćelija znači da sportaš tog dana nije bio na popisu grupe, npr. upisan je kasnije ili je već ispisan. Gosti po RP-u stoje ispod i ne ulaze u postotak. List *Treninzi* ima jedan redak po treningu s popisom odsutnih, a list *Po mjesecima* pojavljuje se kad razdoblje obuhvaća više mjeseci.
@@ -65,7 +69,7 @@ Datum liječničkog upisuje samo administrator, skupno ili pojedinačno; trener 
 
 ## Obavijesti e-poštom
 
-Svaka promjena statusa ide svim administratorima i na adresu iz `POSTAVKE.KLUB_MAIL`. Zahtjevi idu administratorima, a odgovor na zahtjev treneru. Google s običnog računa dopušta 100 primatelja dnevno.
+Zadano svaka promjena statusa ide svim administratorima i na adresu iz `POSTAVKE.KLUB_MAIL`, zahtjevi idu administratorima, a odgovor na zahtjev treneru. Administrator to mijenja u aplikaciji (Više → *Obavijesti e-mailom*), po ulozi ili za pojedinog korisnika. Postavke su u listu *Obavijesti* (DA, NE ili prazno = kao uloga); aplikacija ga napravi pri prvom spremanju. Popis obavijesti je `OBAVIJESTI` u `Kod.gs`. Google s običnog računa dopušta 100 primatelja dnevno.
 
 ## Postavljanje
 

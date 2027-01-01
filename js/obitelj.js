@@ -4,6 +4,8 @@ import { db } from './state.js';
 export const PREMJESTEN = 'Premješten';
 export const aktivno = m => m.status === 'Aktivan' || !m.status;
 export const placa = cid => db.clanstva.some(m => m.clan === cid && aktivno(m));
+// U bazi uvijek piše „Udaljenost > 25 km”; granica se može promijeniti u pravilima kluba, pa se prikazuje trenutačna.
+export const izuzeceTxt = s => s.replace(/^Udaljenost > \d+ km$/, `Udaljenost veća od ${db.postavke.km} km`);
 // Iznos po pravilu kluba; isto računa formula u listu Članarine i izuzeća
 export const poPravilu = (red, izuzece) => izuzece ? 0 : red ? [db.postavke.prvo, db.postavke.drugo, db.postavke.trece][Math.min(red, 3) - 1] : '';
 // Najstarije aktivno dijete je prvo; ispisani i djeca na pauzi ne broje se.

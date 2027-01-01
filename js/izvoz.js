@@ -2,6 +2,7 @@
 import { TODAY, fmt, fmtDay } from './util.js';
 import { tocke } from './datum.js';
 import { db } from './state.js';
+import { izuzeceTxt } from './obitelj.js';
 import { xlsx, slovo, S } from './xlsx.js';
 
 const RED = ['Aktivan', 'Pauza', '', 'Ispisan'];
@@ -24,7 +25,7 @@ const kontakt = [
 const pracenje = p => [
   ['U grupi od', 'd', r => spoji(r.ms, m => m.od, p.kratko, v => v && fmt(v))], ['Ispisan dana', 'd', r => spoji(r.ms, m => m.do, p.kratko, v => v && fmt(v))],
   ['Zadnji dolazak', 'd', r => p.zadnji(r.c.id)], ['Dolasci zadnjih mjesec dana (%)', 'n', r => spoji(r.ms, m => p.postotak(m.clan, m.grupa), p.kratko, v => v === null ? '' : v + '%')],
-  ['Članarina mjesečno (€)', 'n', r => p.clanarina(r.c.id).iznos], ['Dijete u obitelji', 'n', r => p.clanarina(r.c.id).red], ['Izuzeće od članarine', 't', r => p.clanarina(r.c.id).izuzece]
+  ['Članarina mjesečno (€)', 'n', r => p.clanarina(r.c.id).iznos], ['Dijete u obitelji', 'n', r => p.clanarina(r.c.id).red], ['Izuzeće od članarine', 't', r => izuzeceTxt(p.clanarina(r.c.id).izuzece)]
 ];
 const napomena = ['Napomena', 't', r => r.c.nap];
 const list = (ime, stupci, redci) => ({ ime, stupci: stupci.map(s => [s[0], s[1]]), redci: redci.map(r => stupci.map(s => s[2](r))) });
