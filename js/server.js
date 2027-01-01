@@ -63,6 +63,8 @@ function apply(p) {
     upsert(db.treninzi, p.treninzi.map(bare), byId);
     for (const t of p.treninzi) db.dolasci = db.dolasci.filter(d => d.t !== t.id).concat(expand(t));
   }
+  for (const kl of ['sluzbene', 'pomocni', 'utakmice']) if (p[kl]) upsert(db[kl], p[kl], byId);
+  if (p.obrisaneUtakmice) db.utakmice = db.utakmice.filter(u => !p.obrisaneUtakmice.includes(u.id));
   if (p.korisnici) db.korisnici = p.korisnici;
   if (p.grupe) db.grupe = p.grupe;
   Object.assign(db.imena, p.imena);
@@ -93,6 +95,9 @@ export const api = {
     apply(o.patch);
     return samoIzrada ? null : { ime: o.ime, blob: new Blob([Uint8Array.from(atob(o.b64), c => c.charCodeAt(0))], { type: 'application/pdf' }) };
   },
+  savePerson: (vrsta, id, polja) => call('spremiOsobu', { vrsta, id, polja }),
+  saveMatch: d => call('spremiUtakmicu', d),
+  deleteMatch: id => call('obrisiUtakmicu', { id }),
   addUser: u => call('dodajKorisnika', u),
   updateUser: u => call('urediKorisnika', u),
   signOutUser: async email => (await call('odjaviKorisnika', { email, t: Date.now() })).broj

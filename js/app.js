@@ -225,7 +225,7 @@ const COLS = [
 // Popis aktivnih iz svih grupa: umjesto statusa (svi su aktivni) stoji trening grupa.
 const COLS_AKTIVNI = COLS.map(c => c[0] === 'status' ? ['grupa', 'Trening grupa', m => m.grupe.map(kratkoG).join(', ')] : c[0] === 'pct' ? [c[0], c[1], m => memberRate(m.c.id, ...m.grupe), 'n'] : c);
 const nacinPrikaza = () => `<div class="seg" role="group" aria-label="Način prikaza"><button data-act="mode" data-m="popis" aria-pressed="${gMode === 'popis'}">Popis</button><button data-act="mode" data-m="tablica" aria-pressed="${gMode === 'tablica'}">Tablica</button></div>`;
-function tableOf(ms, cols = COLS) {
+function tableOf(ms, cols = COLS, veza = 'clan-') {
   if (!ms.length) return '<p class="empty">Nema djece s ovim statusom.</p>';
   const ci = Math.max(0, cols.findIndex(c => c[0] === tSort.k)), col = cols[ci];
   const rows = ms.map(m => ({ m, v: cols.map(c => c[2](m) ?? '') }));
@@ -236,8 +236,8 @@ function tableOf(ms, cols = COLS) {
     return (col[3] === 'n' ? x - y : String(x).localeCompare(String(y), 'hr')) * tSort.d;
   });
   const show = (c, v) => v === '' || v === null ? '' : c[3] === 'd' ? fmt(v) : v;
-  return `<div class="tablica"><div class="scroll"><table class="data"><thead><tr>${cols.map(c => `<th${c[0] === tSort.k ? ` aria-sort="${tSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-act="sort" data-k="${c[0]}">${c[1]}</button></th>`).join('')}</tr></thead>
-    <tbody>${rows.map(r => `<tr>${cols.map((c, i) => c[0] === 'prezime' || c[0] === 'ime' ? `<td class="ide"><a href="#clan-${r.m.c.id.toLowerCase()}"${c[0] === 'ime' ? ' tabindex="-1"' : ''}>${esc(r.v[i])}</a></td>` : c[0] === 'status' ? `<td>${badge(r.v[i])}</td>` : `<td>${esc(show(c, r.v[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
+  return `<div class="tablica"><div class="scroll"><table class="data"><thead><tr>${cols.map(c => `<th${c === col ? ` aria-sort="${tSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-act="sort" data-k="${c[0]}">${c[1]}</button></th>`).join('')}</tr></thead>
+    <tbody>${rows.map(r => `<tr>${cols.map((c, i) => c[0] === 'prezime' || c[0] === 'ime' ? `<td class="ide"><a href="#${veza}${r.m.c.id.toLowerCase()}"${c[0] === 'ime' ? ' tabindex="-1"' : ''}>${esc(r.v[i])}</a></td>` : c[0] === 'status' ? `<td>${badge(r.v[i])}</td>` : `<td>${esc(show(c, r.v[i]))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>
     <p class="muted" style="font-size:14px">${ms.length} u prikazu</p>`;
 }
 /* Zaglavlje tablice ostaje na vrhu dok se popis pomiče prema dolje. Tablica se vodoravno pomiče u svom okviru, pa position:sticky na pravom
@@ -264,11 +264,12 @@ function pripremiTablicu() {
   sirine(); zalijepi();
 }
 function vGroups() {
+  if (isAdmin() && gTip === 'sluzbene') return vOsobe();
   const gs = myGroups();
   const q = search.trim().toLowerCase();
   const hits = q ? db.clanstva.filter(m => m.status !== PREMJESTEN && gs.some(g => g.id === m.grupa)).map(m => ({ m, c: clan(m.clan) })).filter(x => (x.c.ime + ' ' + x.c.prezime).toLowerCase().includes(q)) : [];
   view.innerHTML = `
-    <h1>${seesAll() ? 'Grupe' : 'Moje grupe'}</h1>
+    ${isAdmin() ? naslovGrupa() : '<h1>Moje grupe</h1>'}
     <div class="search"><label for="trazi">Traži dijete</label><input id="trazi" type="search" placeholder="Ime ili prezime" value="${esc(search)}" autocomplete="off"></div>
     <div id="hits">${q ? (hits.length ? `<ul class="list">${hits.map(x => row('clan-' + x.c.id.toLowerCase(), esc(x.c.ime + ' ' + x.c.prezime), esc(grupa(x.m.grupa).naziv), badge(x.m.status))).join('')}</ul>` : '<p class="empty">Nema rezultata.</p>') : ''}</div>
     <ul class="list" style="margin-top:14px">${gs.map(g => {
@@ -314,17 +315,20 @@ function vGroup(gid) {
     <ul class="list">${gosti.map(({ c, m }) => row('clan-' + c.id.toLowerCase(), esc(punoIme(c)), esc(`član grupe ${kratkoG(m.grupa)}${c.dob ? ` · ${age(c.dob)} god.` : ''}`), '<span class="badge st-RP">RP</span>')).join('')}</ul>`
     : seesAll() && gMode === 'tablica' ? tableOf(shown) : shown.length ? `<ul class="list">${shown.map(m => clanRow(m, ls)).join('')}</ul>` : '<p class="empty">Nema djece s ovim statusom.</p>'}`;
 }
+const MJ = ['Siječanj', 'Veljača', 'Ožujak', 'Travanj', 'Svibanj', 'Lipanj', 'Srpanj', 'Kolovoz', 'Rujan', 'Listopad', 'Studeni', 'Prosinac'];
+const mjNaziv = k => `${MJ[+k.slice(5) - 1]} ${k.slice(0, 4)}.`;
+const poMjesecima = list => { const m = new Map(); for (const x of list) { const k = x.datum.slice(0, 7); if (!m.has(k)) m.set(k, []); m.get(k).push(x); } return m; };
 function vTrainings(gid) {
   const g = grupa(gid);
   if (!g || !myGroups().includes(g)) return vNotFound();
-  const MJ = ['Siječanj', 'Veljača', 'Ožujak', 'Travanj', 'Svibanj', 'Lipanj', 'Srpanj', 'Kolovoz', 'Rujan', 'Listopad', 'Studeni', 'Prosinac'];
-  const mj = new Map();
-  for (const t of trainingsOf(gid)) { const k = t.datum.slice(0, 7); if (!mj.has(k)) mj.set(k, []); mj.get(k).push(t); }
+  const mj = poMjesecima(trainingsOf(gid));
   view.innerHTML = `${back('grupa-' + gid.toLowerCase(), g.kratko)}<h1>Popis treninga</h1><p class="meta">${esc(g.naziv)}</p>
     ${seesAll() && mj.size ? `<div class="btns"><button class="btn ghost" data-act="izvoztr" data-g="${gid}">Izvezi dolaske u Excel</button></div>` : ''}
-    ${mj.size ? [...mj].map(([k, ts]) => `<h2>${MJ[+k.slice(5) - 1]} ${k.slice(0, 4)}. <span class="muted" style="font-size:20px">${ts.length}</span></h2><ul class="list">${ts.map(t => row('trening-' + t.id.toLowerCase(), esc(fmtDay(t.datum)), esc(zbrojTxt(t.id)))).join('')}</ul>`).join('') : '<p class="empty">Još nema treninga.</p>'}`;
+    ${mj.size ? [...mj].map(([k, ts]) => `<h2>${mjNaziv(k)} <span class="muted" style="font-size:20px">${ts.length}</span></h2><ul class="list">${ts.map(t => row('trening-' + t.id.toLowerCase(), esc(fmtDay(t.datum)), esc(zbrojTxt(t.id)))).join('')}</ul>`).join('') : '<p class="empty">Još nema treninga.</p>'}`;
 }
 
+const fl = (k, v, raw) => `<div><dt>${k}</dt><dd>${raw ? v : esc(v || '—')}</dd></div>`;
+const telVeza = t => t ? `<a href="tel:${esc(t.replace(/\s/g, ''))}">${esc(t)}</a>` : '—';
 function vMember(cid) {
   const c = clan(cid);
   const ms = c ? db.clanstva.filter(m => m.clan === cid && m.status !== PREMJESTEN && myGroups().some(g => g.id === m.grupa)) : [];
@@ -335,7 +339,6 @@ function vMember(cid) {
   const sve = historyOf(cid), uSvojoj = d => ms.some(m => m.grupa === d.t.grupa), mine = sve.filter(uSvojoj), drugi = sve.filter(d => d.p && !uSvojoj(d) && !index().uGrupi.has(cid + '|' + d.t.grupa)), last = mine.slice(0, 12).reverse();
   const pct = pctOf(mine.filter(d => d.t.datum >= OD_MJESEC));
   const lijTxt = { nema: 'Nije upisan', istekao: `<span class="${ls.skupno ? '' : 'flag'}">${fmt(c.lij)} (istekao)</span>`, istice: `${fmt(c.lij)} (uskoro ističe)`, vazi: fmt(c.lij) }[lijVrsta(c)];
-  const fl = (k, v, raw) => `<div><dt>${k}</dt><dd>${raw ? v : esc(v || '—')}</dd></div>`;
   const hist = db.promjene.filter(p => p.clan === cid);
   const exc = visibleExcuses().filter(r => r.clan === cid).sort((a, b) => b.datum.localeCompare(a.datum)), zaIsp = isAdmin() && ms.find(m => !['Ispisan', 'Nije nastavio'].includes(m.status));
   view.innerHTML = `
@@ -352,7 +355,7 @@ function vMember(cid) {
       ${rpMoje.length ? '' : `<p class="muted" style="margin:0">${pct === null ? 'Nema treninga u zadnjih mjesec dana.' : `${pct}% u zadnjih mjesec dana · zadnjih ${last.length} treninga:`}</p>
       <div class="dots"${last.length ? ` role="img" aria-label="Prisutan na ${last.filter(d => d.p).length} od zadnjih ${last.length} treninga"` : ''}>${last.map(d => `<i class="${d.p ? 'y' : ''}" title="${esc(fmtDay(d.t.datum))}: ${d.p ? 'prisutan' : 'odsutan'}"></i>`).join('')}</div>`}
       ${drugi.length ? `<p style="margin:10px 0 0">S drugim grupama: ${drugi.length} ${plural(drugi.length, 'trening', 'treninga', 'treninga')}<br><span class="muted" style="font-size:14px">${esc(drugi.slice(0, 6).map(d => `${fmtDay(d.t.datum)} ${kratkoG(d.t.grupa)}`).join(' · '))}</span></p>` : rpMoje.length ? '<p class="muted" style="margin:0">Još nije bio na treningu ove grupe.</p>' : ''}</div>
-    <div class="sec"><h2>Roditelj</h2><dl class="fields">${fl('Ime', c.roditelj)}${fl('Telefon', c.tel ? `<a href="tel:${esc(c.tel.replace(/\s/g, ''))}">${esc(c.tel)}</a>` : '—', true)}${fl('Email', c.email)}${c.k2ime || c.k2tel ? fl('Drugi kontakt', [c.k2ime, c.k2tel, c.k2email].filter(Boolean).join(' · ')) : ''}</dl></div>
+    <div class="sec"><h2>Roditelj</h2><dl class="fields">${fl('Ime', c.roditelj)}${fl('Telefon', telVeza(c.tel), true)}${fl('Email', c.email)}${c.k2ime || c.k2tel ? fl('Drugi kontakt', [c.k2ime, c.k2tel, c.k2email].filter(Boolean).join(' · ')) : ''}</dl></div>
     <div class="sec"><h2>Zdravlje</h2><dl class="fields">${fl('Liječnički vrijedi do', lijTxt, true)}${fl('Visina', c.vis ? c.vis + ' cm' : '')}${fl('Težina', c.tez ? c.tez + ' kg' : '')}${fl('Veličina dresa', c.vel)}</dl></div>
     <div class="sec"><h2>Osobni podaci</h2><dl class="fields">${fl('OIB', c.oib)}${fl('Spol', c.spol)}${fl('Mjesto rođenja', [c.gradRod, c.drzavaRod].filter(Boolean).join(', '))}${fl('Adresa prebivališta', [c.adresa, c.mjesto].filter(Boolean).join(', '))}</dl></div>
     <div class="sec"><h2>Škola i klub</h2><dl class="fields">${fl('Škola', c.skola)}${fl('Registracijska iskaznica', c.reg)}${fl(`RP obrazac ${db.postavke.sezona}`, rpTxt(c))}${c.nap ? fl('Napomena', c.nap) : ''}</dl></div>
@@ -450,6 +453,159 @@ function vExcuse(zid) {
   view.innerHTML = `${back('ispricnice', 'Ispričnice')}<h1>${izravna(rs[0]) ? 'Ispričnica' : 'Zahtjev za ispričnicu'}</h1>${excuseCard(rs, true)}`;
 }
 
+/* ---------- Službene osobe, zapisnik i statistika (samo administrator) ---------- */
+// db.sluzbene, db.pomocni (zapisničari i statističari) i db.utakmice šalje poslužitelj od 1. 1. 2027.; na starijem ih nema.
+let gTip = 'sportasi', oFilter = 'svi', ut = null; // ut: utakmica otvorena za upis
+const FUNKCIJE = ['Zapisničar', 'Statističar', 'Zapisničar i statističar'];
+const imaSluzbeno = () => Array.isArray(db.pomocni);
+const osoba = id => [...db.pomocni, ...db.sluzbene].find(o => o.id === id);
+const naPopisu = o => o.aktivan !== 'NE', jeZap = o => /zapisničar/i.test(o.fun), jeStat = o => /statističar/i.test(o.fun);
+const poImenu = (a, b) => poPrezimenu({ c: a }, { c: b });
+const najnovije = (a, b) => b.datum.localeCompare(a.datum) || b.id.localeCompare(a.id);
+const eur = n => `${n.toLocaleString('hr-HR')}\u00a0€`;
+const brojUt = n => `${n} ${plural(n, 'utakmica', 'utakmice', 'utakmica')}`;
+const imaStat = naziv => Boolean(db.natjecanja.find(n => n.naziv === naziv)?.stat);
+const cijena = u => u.zap.length * u.nakZ + u.stat.length * u.nakS;
+// Zbroj sezone. Utakmice upisane kao broj prije aplikacije (preZ, preS) računaju se po sadašnjoj naknadi.
+function obracun(o) {
+  const z = db.utakmice.filter(u => u.zap.includes(o.id)), s = db.utakmice.filter(u => u.stat.includes(o.id)), preZ = o.preZ || 0, preS = o.preS || 0;
+  return { z: z.length + preZ, s: s.length + preS, broj: z.length + s.length + preZ + preS, iznos: z.reduce((n, u) => n + u.nakZ, preZ * db.postavke.zapisnik) + s.reduce((n, u) => n + u.nakS, preS * db.postavke.statistika) };
+}
+const podjela = r => [r.z && `${r.z} zapisnik`, r.s && `${r.s} statistika`].filter(Boolean).join(', ');
+const iznosDesno = n => `<b class="num" style="font-size:22px;white-space:nowrap">${eur(n)}</b>`;
+const naslovGrupa = () => `<div class="naslov"><h1>Grupe</h1><div class="seg" role="group" aria-label="Prikaz"><button data-act="tip" data-m="sportasi" aria-pressed="${gTip === 'sportasi'}">Sportaši</button><button data-act="tip" data-m="sluzbene" aria-pressed="${gTip === 'sluzbene'}">Službene osobe</button></div></div>`;
+const CEKA = '<div class="banner"><span><b>Ovaj dio čeka novi poslužitelj</b><br><span class="muted" style="font-size:14px">U Apps Scriptu zalijepite novi Kod.gs, jednom pokrenite funkciju postavi i objavite novu verziju.</span></span></div>';
+function vOsobe() {
+  const q = search.trim().toLowerCase(), popis = kl => db[kl].filter(naPopisu);
+  if (!imaSluzbeno()) { view.innerHTML = naslovGrupa() + CEKA; return; }
+  const hits = q ? [...popis('sluzbene').map(o => [o, 'Službena osoba']), ...popis('pomocni').map(o => [o, o.fun])].filter(([o]) => punoIme(o).toLowerCase().includes(q)) : [];
+  const red = (go, naziv, n) => row(go, naziv, '', `<b class="num" style="font-size:24px">${n}</b>`);
+  view.innerHTML = `${naslovGrupa()}
+    <div class="search"><label for="trazi">Traži</label><input id="trazi" type="search" placeholder="Ime ili prezime" value="${esc(search)}" autocomplete="off"></div>
+    <div id="hits">${!q ? '' : hits.length ? `<ul class="list">${hits.map(([o, opis]) => row('osoba-' + o.id.toLowerCase(), esc(punoIme(o)), esc(opis))).join('')}</ul>` : '<p class="empty">Nema rezultata.</p>'}</div>
+    <ul class="list" style="margin-top:14px">${red('sluzbene', 'Službene osobe', popis('sluzbene').length)}${red('zapisnik', 'Zapisnik/Statistika', popis('pomocni').length)}</ul>`;
+}
+
+const COLS_SLUZBENE = [['prezime', 'Prezime', m => m.c.prezime], ['ime', 'Ime', m => m.c.ime], ['dob', 'Datum rođenja', m => m.c.dob, 'd'], ['reg', 'Br. reg. iskaznice', m => m.c.reg],
+  ['vel', 'Veličina', m => m.c.vel], ['oib', 'OIB', m => m.c.oib], ['tel', 'Mobitel', m => m.c.tel], ['email', 'E-mail', m => m.c.email]];
+const COLS_POMOCNI = [['prezime', 'Prezime', m => m.c.prezime], ['ime', 'Ime', m => m.c.ime], ['dob', 'Datum rođenja', m => m.c.dob, 'd'], ['vel', 'Veličina', m => m.c.vel], ['oib', 'OIB', m => m.c.oib],
+  ['adresa', 'Adresa', m => m.c.adresa], ['iban', 'Banka/IBAN', m => m.c.iban], ['utakmica', 'Br. utakmica', m => m.r.broj, 'n'], ['naknada', 'Naknada (€)', m => m.r.iznos, 'n']];
+function vPopisOsoba(kl) {
+  const pom = kl === 'pomocni', naslov = pom ? 'Zapisnik/Statistika' : 'Službene osobe';
+  if (!isAdmin()) return vNotFound();
+  if (!imaSluzbeno()) { view.innerHTML = `${back('grupe', 'Grupe')}<h1>${naslov}</h1>${CEKA}`; return; }
+  const svi = db[kl].map(c => ({ c, r: pom ? obracun(c) : null })).sort(poPrezimenu);
+  const F = { svi: naPopisu, ...(pom ? { zapisnicari: c => naPopisu(c) && jeZap(c), statisticari: c => naPopisu(c) && jeStat(c) } : {}), maknuti: c => !naPopisu(c) };
+  const L = { svi: 'Svi', zapisnicari: 'Zapisničari', statisticari: 'Statističari', maknuti: 'Maknuti' };
+  if (!svi.some(x => F.maknuti(x.c))) delete F.maknuti;
+  const f = F[oFilter] ? oFilter : 'svi', shown = svi.filter(x => F[f](x.c));
+  view.innerHTML = `${back('grupe', 'Grupe')}<h1>${naslov}</h1>
+    ${pom ? `<p class="meta">Po utakmici: zapisnik ${eur(db.postavke.zapisnik)}, statistika ${eur(db.postavke.statistika)} · ukupno naknade ${eur(shown.reduce((n, x) => n + x.r.iznos, 0))}</p>` : ''}
+    <div class="btns">${pom ? '<button class="btn red" data-go="utakmica-nova">Upiši utakmicu</button>' : ''}<button class="btn ${pom ? 'ghost' : 'red'}" data-act="osoba" data-k="${kl}">Dodaj osobu</button>${pom ? `<button class="btn zuti" data-go="utakmice">Popis utakmica${db.utakmice.length ? ` (${db.utakmice.length})` : ''}</button>` : ''}</div>
+    <div class="seg-red">${nacinPrikaza()}</div>
+    ${Object.keys(F).length > 1 ? `<div class="chips" role="group" aria-label="Filtar popisa">${Object.keys(F).map(k => `<button class="pill" data-act="ofilter" data-f="${k}" aria-pressed="${k === f}">${L[k]} (${svi.filter(x => F[k](x.c)).length})</button>`).join('')}</div>` : ''}
+    ${!shown.length ? '<p class="empty">Popis je prazan. Dodajte prvu osobu.</p>' : gMode === 'tablica' ? tableOf(shown, pom ? COLS_POMOCNI : COLS_SLUZBENE, 'osoba-')
+      : `<ul class="list" style="margin-top:12px">${shown.map(({ c, r }) => row('osoba-' + c.id.toLowerCase(), esc(punoIme(c)), esc(pom ? `${c.fun} · ${brojUt(r.broj)}` : [c.tel, c.email].filter(Boolean).join(' · ')), pom ? iznosDesno(r.iznos) : '')).join('')}</ul>`}`;
+}
+function vOsoba(id) {
+  const o = isAdmin() && imaSluzbeno() && osoba(id);
+  if (!o) return vNotFound();
+  const pom = db.pomocni.includes(o), kl = pom ? 'pomocni' : 'sluzbene', r = pom && obracun(o), us = pom ? db.utakmice.filter(u => u.zap.includes(id) || u.stat.includes(id)).sort(najnovije) : [];
+  view.innerHTML = `${pom ? back('zapisnik', 'Zapisnik/Statistika') : back('sluzbene', 'Službene osobe')}
+    <h1>${esc(punoIme(o))}</h1><p class="meta">${esc(pom ? o.fun : 'Službena osoba')}${o.dob ? ` · ${age(o.dob)} god.` : ''}</p>
+    ${naPopisu(o) ? '' : '<div class="banner"><span>Osoba je maknuta s popisa.</span></div>'}
+    <div class="btns" style="margin-top:10px"><button class="btn ghost sm" data-act="osoba" data-k="${kl}" data-c="${id}">Uredi podatke</button><button class="btn ghost sm" data-act="popis" data-k="${kl}" data-c="${id}">${naPopisu(o) ? 'Makni s popisa' : 'Vrati na popis'}</button></div>
+    ${pom ? `<div class="sec"><h2>Naknada</h2><dl class="fields">${fl('Ukupno', eur(r.iznos))}${fl('Broj utakmica', r.broj ? `${r.broj} (${podjela(r)})` : '0')}${o.preZ || o.preS ? fl('Od toga prije aplikacije', podjela({ z: o.preZ, s: o.preS })) : ''}</dl></div>` : ''}
+    <div class="sec"><h2>Podaci</h2><dl class="fields">${fl('Datum rođenja', o.dob && fmt(o.dob))}${fl('OIB', o.oib)}${fl('Veličina', o.vel)}${pom ? fl('Adresa', o.adresa) + fl('Banka/IBAN', o.iban)
+      : fl('Br. reg. iskaznice', o.reg) + fl('Mobitel', telVeza(o.tel), true) + fl('E-mail', o.email ? `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>` : '—', true)}</dl></div>
+    ${pom ? `<div class="sec"><h2>Utakmice</h2>${us.length ? `<ul class="list">${us.map(u => { const z = u.zap.includes(id); return row('utakmica-' + u.id.toLowerCase(), esc(`${fmtDay(u.datum)} · ${u.natjecanje}`), esc([u.protivnik, z ? 'zapisnik' : 'statistika'].filter(Boolean).join(' · ')), iznosDesno(z ? u.nakZ : u.nakS)); }).join('')}</ul>` : '<p class="muted" style="margin:0">Još nema upisanih utakmica.</p>'}</div>` : ''}`;
+}
+const F_OSOBE = {
+  sluzbene: [['ime', 'Ime', 1], ['prezime', 'Prezime', 1], ['dob', 'Datum rođenja', 0, 'date'], ['reg', 'Br. reg. iskaznice'], ['vel', 'Veličina'], ['oib', 'OIB', 0, 'oib'], ['tel', 'Mobitel', 0, 'tel'], ['email', 'E-mail', 0, 'email']],
+  pomocni: [['ime', 'Ime', 1], ['prezime', 'Prezime', 1], ['fun', 'Funkcija', 1, 'fun'], ['dob', 'Datum rođenja', 0, 'date'], ['vel', 'Veličina'], ['oib', 'OIB', 0, 'oib'], ['adresa', 'Adresa'], ['iban', 'Banka/IBAN'],
+    ['preZ', 'Zapisnik prije aplikacije', 0, 'num'], ['preS', 'Statistika prije aplikacije', 0, 'num']]
+};
+function sheetOsoba(kl, id) {
+  const o = id ? osoba(id) : {}, fs = F_OSOBE[kl], pom = kl === 'pomocni';
+  openSheet(`<h3>${id ? 'Uredi podatke' : 'Dodaj osobu'}</h3><p class="meta" style="margin-top:-6px">${id ? esc(punoIme(o)) : pom ? 'Zapisnik/Statistika' : 'Službene osobe'}</p>
+    <form id="f-osoba"><div class="form">${fs.map(f => input(f, o)).join('')}</div>
+    ${pom ? '<p class="muted" style="font-size:14px">„Prije aplikacije” je broj utakmica ove sezone koje nisu pojedinačno upisane, npr. iz stare tablice. Pribraja se broju utakmica i naknadi.</p>' : ''}
+    <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Spremi</button></div></form>`);
+  onSubmit('#f-osoba', async () => {
+    const f = readForm(fs);
+    for (const k of ['preZ', 'preS']) if (k in f) f[k] = +f[k] || '';
+    const p = changed(f, o);
+    if (!oibCheck(p.oib)) return;
+    if (Object.keys(p).length) await api.savePerson(kl, id || '', p);
+    closeSheet(); render(); toast(id ? 'Podaci spremljeni.' : `${f.ime} ${f.prezime}: dodano na popis.`);
+  });
+}
+function sheetMakni(kl, id) {
+  const o = osoba(id), r = kl === 'pomocni' ? obracun(o) : null;
+  openSheet(`<h3>Makni s popisa</h3><p>${esc(punoIme(o))} više se neće nuditi ni brojiti na popisu.${r?.broj ? ` Ove sezone ima ${brojUt(r.broj)} i naknadu ${eur(r.iznos)}; to ostaje spremljeno.` : ''} Osoba ostaje pod filtrom „Maknuti” i može se vratiti.</p>
+    <form id="f-makni"><div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Makni</button></div></form>`);
+  onSubmit('#f-makni', async () => { await api.savePerson(kl, id, { aktivan: 'NE' }); closeSheet(); go(kl === 'pomocni' ? 'zapisnik' : 'sluzbene'); toast(`${punoIme(o)}: maknuto s popisa.`); });
+}
+
+const kratko = id => { const o = osoba(id); return o ? `${o.ime} ${o.prezime[0]}.` : id; };
+function vUtakmice() {
+  if (!isAdmin()) return vNotFound();
+  if (!imaSluzbeno()) return vPopisOsoba('pomocni');
+  const mj = poMjesecima([...db.utakmice].sort(najnovije));
+  view.innerHTML = `${back('zapisnik', 'Zapisnik/Statistika')}<h1>Popis utakmica</h1>
+    <div class="btns"><button class="btn red" data-go="utakmica-nova">Upiši utakmicu</button></div>
+    ${mj.size ? [...mj].map(([k, us]) => `<h2>${mjNaziv(k)} <span class="muted" style="font-size:20px">${brojUt(us.length)} · ${eur(us.reduce((n, u) => n + cijena(u), 0))}</span></h2><ul class="list">${us.map(u => row('utakmica-' + u.id.toLowerCase(), esc(`${fmtDay(u.datum)} · ${u.natjecanje}`),
+      esc([u.protivnik, u.zap.length && `zapisnik: ${u.zap.map(kratko).join(', ')}`, u.stat.length && `statistika: ${u.stat.map(kratko).join(', ')}`].filter(Boolean).join(' · ')), iznosDesno(cijena(u)))).join('')}</ul>`).join('') : '<p class="empty">Još nema upisanih utakmica.</p>'}`;
+}
+function vUtakmica(key) {
+  const u = imaSluzbeno() && db.utakmice.find(x => x.id === key.toUpperCase());
+  if (!isAdmin() || !imaSluzbeno() || (key !== 'nova' && !u)) return vNotFound();
+  if (ut?.key !== key) ut = { key, datum: u?.datum || TODAY, natjecanje: u?.natjecanje || '', protivnik: u?.protivnik || '', zap: new Set(u?.zap), stat: new Set(u?.stat), nakZ: u ? u.nakZ : db.postavke.zapisnik, nakS: u ? u.nakS : db.postavke.statistika };
+  const ljudi = db.pomocni.filter(o => naPopisu(o) || ut.zap.has(o.id) || ut.stat.has(o.id)).sort(poImenu);
+  // Prvo oni kojima je to funkcija, a ostali ispod: zapisničari mogu raditi statistiku i obrnuto.
+  const izbor = (f, svoji) => {
+    const red = o => `<button type="button" class="att" data-act="utosoba" data-f="${f}" data-c="${o.id}" aria-pressed="false"><span class="tick" aria-hidden="true"></span><span class="t"><b>${esc(punoIme(o))}</b><small hidden>${f === 'zap' ? 'radi statistiku' : 'radi zapisnik'} na ovoj utakmici</small></span></button>`;
+    const prvi = ljudi.filter(svoji), ostali = ljudi.filter(o => !svoji(o));
+    return `<h2>${f === 'zap' ? 'Zapisničari' : 'Statističari'} <span class="muted" style="font-size:20px" data-broj="${f}"></span></h2>${prvi.map(red).join('') || '<p class="empty">Nema nikoga s tom funkcijom.</p>'}
+      ${ostali.length ? `<details class="gosti"${ostali.some(o => ut[f].has(o.id)) ? ' open' : ''}><summary>${f === 'zap' ? 'Statističari koji rade zapisnik' : 'Zapisničari koji rade statistiku'}</summary>${ostali.map(red).join('')}</details>` : ''}`;
+  };
+  view.innerHTML = `${u ? back('utakmice', 'Popis utakmica') : back('zapisnik', 'Zapisnik/Statistika')}<h1>${u ? 'Utakmica' : 'Nova utakmica'}</h1>
+    <div class="form"><div><label for="ut-datum-t">Datum</label>${datumPolje('ut-datum', ut.datum, { max: TODAY, req: true })}</div>
+      <div><label for="ut-natj">Natjecanje</label><select id="ut-natj"><option value="">Odaberite</option>${db.natjecanja.map(n => `<option${n.naziv === ut.natjecanje ? ' selected' : ''}>${esc(n.naziv)}</option>`).join('')}</select></div>
+      <div class="full"><label for="ut-prot">Protivnik</label><input id="ut-prot" maxlength="80" autocomplete="off" placeholder="npr. KK Varteks" value="${esc(ut.protivnik)}"></div></div>
+    ${izbor('zap', jeZap)}
+    ${imaStat(ut.natjecanje) ? izbor('stat', jeStat) : ut.natjecanje ? '<p class="muted" style="font-size:14px">Na ovim utakmicama radi se samo zapisnik.</p>' : ''}
+    ${u ? `<div class="btns" style="margin-top:24px"><button class="btn ghost" data-act="utbrisi" data-c="${u.id}">Obriši utakmicu</button></div>` : ''}
+    <div class="bar-save"><span class="muted" style="flex:1;font-size:14px" id="ut-zbroj"></span><button class="btn red" data-act="utspremi">Spremi utakmicu</button></div>`;
+  uskladiUt();
+}
+// Odabir osoba mijenja se bez ponovnog iscrtavanja. Tko radi jednu funkciju, na istoj utakmici ne može i drugu.
+function uskladiUt() {
+  const st = imaStat(ut.natjecanje), n = { zap: ut.zap.size, stat: st ? ut.stat.size : 0 };
+  view.querySelectorAll('[data-act=utosoba]').forEach(b => {
+    const { f, c } = b.dataset, drugdje = f === 'zap' ? st && ut.stat.has(c) : ut.zap.has(c);
+    b.setAttribute('aria-pressed', ut[f].has(c)); b.disabled = drugdje; b.classList.toggle('zauzet', drugdje); b.querySelector('small').hidden = !drugdje;
+  });
+  view.querySelectorAll('[data-broj]').forEach(b => { b.textContent = n[b.dataset.broj] || ''; });
+  $('#ut-zbroj').textContent = n.zap + n.stat ? [n.zap && `${n.zap} ${plural(n.zap, 'zapisničar', 'zapisničara', 'zapisničara')}`, n.stat && `${n.stat} ${plural(n.stat, 'statističar', 'statističara', 'statističara')}`, eur(n.zap * ut.nakZ + n.stat * ut.nakS)].filter(Boolean).join(' · ') : 'Odaberite tko je radio utakmicu.';
+}
+function spremiUt(btn) {
+  const datum = $('#ut-datum').value, st = imaStat(ut.natjecanje), zap = [...ut.zap], stat = st ? [...ut.stat] : [];
+  if (!datum || datum > TODAY) return toast('Upišite datum utakmice, npr. ' + fmt(TODAY) + ' Datum ne može biti u budućnosti.');
+  if (!ut.natjecanje) return toast('Odaberite natjecanje.');
+  if (!zap.length && !stat.length) return toast('Odaberite tko je radio utakmicu.');
+  busy(btn, async () => {
+    await api.saveMatch({ id: ut.key === 'nova' ? '' : ut.key.toUpperCase(), datum, natjecanje: ut.natjecanje, protivnik: $('#ut-prot').value.trim(), zap, stat });
+    ut = null; toast('Utakmica je spremljena.'); go('utakmice');
+  });
+}
+function sheetBrisiUt(id) {
+  const u = db.utakmice.find(x => x.id === id);
+  openSheet(`<h3>Obriši utakmicu</h3><p>${esc([fmt(u.datum), u.natjecanje, u.protivnik].filter(Boolean).join(' · '))}</p><p>Naknade za ovu utakmicu (${eur(cijena(u))}) brišu se iz zbroja. Ovo se ne može poništiti u aplikaciji.</p>
+    <form id="f-brisi"><div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Obriši</button></div></form>`);
+  onSubmit('#f-brisi', async () => { await api.deleteMatch(id); ut = null; closeSheet(); go('utakmice'); toast('Utakmica je obrisana.'); });
+}
+
 // Polja redom kao u Som Sport obrascu za registraciju (bez rođenog prezimena; država prebivališta je uvijek Hrvatska): [ključ, naziv, obavezno, vrsta]
 const F_REG = [
   ['ime', 'Ime', 1], ['prezime', 'Prezime', 1], ['oib', 'OIB', 1, 'oib'],
@@ -466,6 +622,7 @@ function input([k, l, req, t], c, useReq = true) {
   const lab = `<label for="${t === 'date' ? id + '-t' : id}">${l}${rq ? ' <span class="req-mark">*</span>' : ''}</label>`;
   const sel = opts => `<div>${lab}<select id="${id}"${rq ? ' required' : ''}><option value=""></option>${opts.map(([o, n]) => `<option value="${o}"${o === v ? ' selected' : ''}>${n}</option>`).join('')}</select></div>`;
   if (t === 'spol') return sel([['M', 'Muško'], ['Ž', 'Žensko']]);
+  if (t === 'fun') return sel(FUNKCIJE.map(f => [f, f]));
   if (t === 'grupe') { // padajući izbornik s više odabira
     const ids = rpIds(c);
     return `<div><span class="lbl" id="l-${id}">${l}</span><details class="multi" id="${id}" aria-labelledby="l-${id}"><summary>${esc(rpTxt(c)) || 'Nije prijavljen'}</summary><div class="multi-l">${db.rpGrupe.map(g => `<label><input type="checkbox" value="${g.id}"${ids.includes(g.id) ? ' checked' : ''}> ${esc(g.naziv)}</label>`).join('')}</div></details></div>`;
@@ -655,7 +812,7 @@ function vSeason() {
     <div style="margin-top:10px;border-top:1px solid var(--line)">${ms.map(m => `<button class="pick" data-act="spick" data-c="${m.clan}" aria-pressed="${sPick.has(m.clan)}"><span class="tick" aria-hidden="true"></span><span class="t"><b>${esc(punoIme(m.c))}</b><small>${esc([m.c.dob ? fmt(m.c.dob) : 'bez datuma rođenja', m.status !== 'Aktivan' && (m.status || 'Bez statusa')].filter(Boolean).join(' · '))}</small></span></button>`).join('') || '<p class="empty">Grupa je prazna.</p>'}</div>
     <div class="btns"><button class="btn red" data-act="spremjesti" id="s-gumb">${sGumb()}</button></div>
     <div class="note" style="margin-top:28px"><b>Kad sezona završi</b>
-      <ol class="koraci"><li>Započnite novu sezonu gumbom ispod. Baza se sprema kao arhiva, RP obrasci se prazne, a popis treninga i postotci kreću ispočetka. Članovi, statusi, članarine i liječnički ostaju.</li>
+      <ol class="koraci"><li>Započnite novu sezonu gumbom ispod. Baza se sprema kao arhiva, RP obrasci se prazne, a popis treninga, postotci, utakmice i naknade kreću ispočetka. Članovi, statusi, članarine i liječnički ostaju.</li>
       <li>Premjestite sportaše u nove grupe, redom od najstarije prema najmlađoj grupi. Najbrže je odabirom godišta. Tko ne nastavlja, ide na „Ispis iz kluba”.</li>
       <li>Ako se mijenja naziv grupe, ispravite ga u listu Grupe Google tablice, a trenere u Korisnici i uloge.</li>
       <li>Upišite RP obrasce za novu sezonu na karticama sportaša.</li></ol>
@@ -682,7 +839,7 @@ function sheetMove(cid, gid) {
 }
 function sheetSeason() {
   openSheet(`<h3>Nova sezona</h3><form id="f-sez"><label for="sz">Sezona</label><input id="sz" required pattern="\\d{4}/\\d{2}" placeholder="2027/28" value="${esc(novaSez())}">
-    <p style="margin:14px 0 0">Baza se sprema kao arhiva na klupskom Driveu, RP obrasci se prazne, a treninzi do danas više se ne prikazuju u aplikaciji. Ovo se ne može vratiti jednim klikom, pa pokrenite tek kad je sezona gotova.</p>
+    <p style="margin:14px 0 0">Baza se sprema kao arhiva na klupskom Driveu, RP obrasci se prazne, a treninzi, utakmice i naknade do danas više se ne prikazuju u aplikaciji. Ovo se ne može vratiti jednim klikom, pa pokrenite tek kad je sezona gotova.</p>
     <div class="btns"><button type="button" class="btn ghost" data-act="close">Odustani</button><button class="btn red" type="submit">Započni sezonu</button></div></form>`);
   onSubmit('#f-sez', async () => { const v = $('#sz').value.trim(); await api.newSeason(v); closeSheet(); render(); toast(`Započeta je sezona ${v}. Sada premjestite sportaše u nove grupe.`); });
 }
@@ -726,6 +883,7 @@ function vRules() {
       <div><dt>Prvo dijete</dt><dd>${p.prvo} € mjesečno</dd></div><div><dt>Drugo dijete</dt><dd>${p.drugo} € mjesečno</dd></div>
       <div><dt>Treće i svako sljedeće</dt><dd>${p.trece} €</dd></div><div><dt>Besplatno iznad udaljenosti</dt><dd>${p.km} km</dd></div>
       <div><dt>Probno razdoblje</dt><dd>${p.probni} treninga</dd></div><div><dt>Socijalni slučajevi</dt><dd>Po dogovoru s klubom</dd></div>
+      ${imaSluzbeno() ? `<div><dt>Zapisničar</dt><dd>${eur(p.zapisnik)} po utakmici</dd></div><div><dt>Statističar</dt><dd>${eur(p.statistika)} po utakmici</dd></div>` : ''}
     </dl>`;
 }
 
@@ -736,13 +894,21 @@ function vNotFound() { view.innerHTML = `<h1>Nema pristupa</h1><p class="meta">O
 function render() {
   if (!db) return;
   const h = (location.hash.slice(1) || 'pocetna').toLowerCase();
-  const tab = h.startsWith('grup') || h.startsWith('clan-') || h.startsWith('tren') || h.startsWith('registracija-') || h.startsWith('uredi-') ? 'grupe' : ['zahtjevi', 'ispricnice', 'registracije'].includes(h) || h.startsWith('ispricnica-') ? 'zahtjevi' : ['upozorenja', 'lijecnicki'].includes(h) ? 'upozorenja' : ['vise', 'clanarine', 'sezona', 'korisnici', 'promjene', 'postavke'].includes(h) ? 'vise' : 'pocetna';
+  const sluzbeno = /^(sluzbene|zapisnik|utakmice)$|^(utakmica|osoba)-/.test(h);
+  const tab = sluzbeno || h.startsWith('grup') || h.startsWith('clan-') || h.startsWith('tren') || h.startsWith('registracija-') || h.startsWith('uredi-') ? 'grupe' : ['zahtjevi', 'ispricnice', 'registracije'].includes(h) || h.startsWith('ispricnica-') ? 'zahtjevi' : ['upozorenja', 'lijecnicki'].includes(h) ? 'upozorenja' : ['vise', 'clanarine', 'sezona', 'korisnici', 'promjene', 'postavke'].includes(h) ? 'vise' : 'pocetna';
   document.querySelectorAll('.tab').forEach(b => b.removeAttribute('aria-current'));
   $(`#tab-${tab}`).setAttribute('aria-current', 'page');
   if (!h.startsWith('trening-')) tmp = null;
+  if (!h.startsWith('utakmica-')) ut = null;
+  if (sluzbeno) gTip = 'sluzbene'; else if (/^(grupa|clan|treninzi|trening)-/.test(h)) gTip = 'sportasi';
   if (h === 'pocetna') vHome();
   else if (Object.hasOwn(POPISI, h)) vPopis(h);
   else if (h === 'grupe') vGroups();
+  else if (h === 'sluzbene') vPopisOsoba('sluzbene');
+  else if (h === 'zapisnik') vPopisOsoba('pomocni');
+  else if (h === 'utakmice') vUtakmice();
+  else if (h.startsWith('utakmica-')) vUtakmica(h.slice(9));
+  else if (h.startsWith('osoba-')) vOsoba(h.slice(6).toUpperCase());
   else if (h.startsWith('grupa-')) vGroup(h.slice(6).toUpperCase());
   else if (h.startsWith('clan-')) vMember(h.slice(5).toUpperCase());
   else if (h.startsWith('treninzi-')) vTrainings(h.slice(9).toUpperCase());
@@ -762,7 +928,7 @@ function render() {
   else vNotFound();
   const n = alertCount(), dot = $('#alert-dot');
   dot.hidden = !n; dot.textContent = n;
-  view.classList.toggle('wide', seesAll() && ((/^(grupa-|aktivni$)/.test(h) && gMode === 'tablica') || Boolean($('table.isp'))));
+  view.classList.toggle('wide', seesAll() && ((/^(grupa-|(aktivni|sluzbene|zapisnik)$)/.test(h) && gMode === 'tablica') || Boolean($('table.isp'))));
   pripremiTablicu();
   const o = seesAll() ? openRequests().length + openRegs().length : 0, idot = $('#isp-dot');
   idot.hidden = !o; idot.textContent = o;
@@ -1063,7 +1229,7 @@ function showUser() {
 
 /* ---------- Događaji ---------- */
 // Filtri ponovno iscrtaju cijeli prikaz, pa se nakon toga vraćaju pomak trake i fokus na odabrani filtar.
-const FILTRI = ['filter', 'efilter', 'rfilter', 'lfilter', 'pfilter', 'mode'];
+const FILTRI = ['filter', 'efilter', 'rfilter', 'lfilter', 'pfilter', 'ofilter', 'mode', 'tip'];
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el || !FILTRI.includes(el.dataset.act) || !el.closest('.chips,.seg')) return;
@@ -1081,6 +1247,13 @@ document.addEventListener('click', e => {
   if (el.dataset.go) { e.preventDefault(); closeSheet(); return go(el.dataset.go); }
   const a = el.dataset.act;
   if (a === 'filter') { gFilter = el.dataset.f; render(); }
+  else if (a === 'tip') { gTip = el.dataset.m; search = ''; render(); }
+  else if (a === 'ofilter') { oFilter = el.dataset.f; render(); }
+  else if (a === 'osoba') sheetOsoba(el.dataset.k, el.dataset.c);
+  else if (a === 'popis') naPopisu(osoba(el.dataset.c)) ? sheetMakni(el.dataset.k, el.dataset.c) : busy(el, async () => { await api.savePerson(el.dataset.k, el.dataset.c, { aktivan: 'DA' }); render(); toast('Osoba je vraćena na popis.'); });
+  else if (a === 'utosoba') { const s = ut[el.dataset.f], id = el.dataset.c; s.has(id) ? s.delete(id) : s.add(id); uskladiUt(); }
+  else if (a === 'utspremi') spremiUt(el);
+  else if (a === 'utbrisi') sheetBrisiUt(el.dataset.c);
   else if (a === 'pfilter') { pGrupa = el.dataset.f; render(); }
   else if (a === 'efilter') { eFilter = el.dataset.f; render(); }
   else if (a === 'trial') sheetTrial(el.dataset.g, el.dataset.from === 'trening');
@@ -1168,12 +1341,15 @@ document.addEventListener('input', e => {
   if (e.target.id === 's-iz') { sIz = e.target.value; sPick = new Set(); render(); }
   if (e.target.id === 's-u') { sU = e.target.value; $('#s-gumb').textContent = sGumb(); }
   if (e.target.id === 'e-razlog') excusePreview();
+  if (e.target.id === 'ut-prot' && ut) ut.protivnik = e.target.value;
+  if (e.target.id === 'ut-natj' && ut) { ut.natjecanje = e.target.value; render(); $('#ut-natj').focus(); }
   if (e.target.id === 'k2-da') { const p = $('#k2-polja'); p.hidden = p.disabled = !e.target.checked; if (e.target.checked) $('#f-k2ime').focus(); }
   const multi = e.target.closest?.('details.multi');
   if (multi) multi.querySelector('summary').textContent = [...multi.querySelectorAll('input:checked')].map(i => db.rpGrupe.find(g => g.id === i.value).kratko).join(', ') || 'Nije prijavljen';
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'e-datum') excusePreview();
+  if (e.target.id === 'ut-datum' && ut) ut.datum = e.target.value;
   if (e.target.id === 'tr-od' || e.target.id === 'tr-do') brojTreninga();
   if (e.target.id === 'trening-datum' && tmp) {
     tmp.datum = e.target.value; skica();
@@ -1225,7 +1401,7 @@ async function boot() {
   }
 }
 // Osvježavanje u pozadini nikad ne prekida unos koji je u tijeku.
-const editing = () => sending > 0 || !bg.hidden || Boolean(tmp) || /^(uredi|registracija)-/.test(location.hash.slice(1)) || (location.hash === '#sezona' && sPick.size > 0) || ['trazi', 'isp-trazi'].includes(document.activeElement?.id);
+const editing = () => sending > 0 || !bg.hidden || Boolean(tmp) || Boolean(ut) || /^(uredi|registracija)-/.test(location.hash.slice(1)) || (location.hash === '#sezona' && sPick.size > 0) || ['trazi', 'isp-trazi'].includes(document.activeElement?.id);
 async function reload(manual) {
   if (manual) toast('Osvježavam podatke…');
   try { await server.refresh(); loadedAt = Date.now(); showUser(); if (!editing()) render(); if (manual) toast('Podaci su osvježeni.'); }

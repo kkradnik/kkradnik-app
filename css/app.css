@@ -214,6 +214,9 @@ input[disabled],select[disabled]{background:var(--card);color:var(--mut)}
 @media(max-width:420px){.fix-r{grid-template-columns:minmax(0,1fr)}}
 .seg-red{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-top:14px}
 .seg-red .seg{margin-top:0}
+.naslov{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.naslov .seg{margin-top:0}
+.att.zauzet{opacity:.5}
 .vrh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:-8px}
 .vrh .back{margin-top:0}
 .vrh .seg{margin-top:0}

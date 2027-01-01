@@ -45,6 +45,16 @@ Trener vidi i sportaše iz drugih grupa koji su na RP obrascu njegove grupe (tab
 
 Kod promjene grupe staro članstvo dobiva status *Premješten*, a novo se otvara u drugoj grupi, pa dolasci ostaju uz grupu u kojoj su zabilježeni. *Započni novu sezonu* sprema arhivu baze, prazni RP obrasce, mijenja sezonu i od tog dana učitava samo nove treninge.
 
+## Službene osobe, zapisnik i statistika
+
+Vidi ih samo administrator: Grupe → *Službene osobe*.
+
+- Listovi *Službene osobe*, *Zapisnik i statistika* i *Utakmice* nalaze se u bazi. Napravi ih `postavi`; dok ih nema, aplikacija na tom mjestu prikazuje napomenu.
+- Uz utakmicu se biraju zapisničari i statističari. Statistika se nudi samo za natjecanja koja u `Kod.gs` (`NATJECANJA`) imaju `stat: true`, a to je sad Prva muška liga.
+- Tko je zapisničar može raditi i statistiku i obrnuto, ali na istoj utakmici samo jednu funkciju.
+- Naknade su u listu Postavke (*Naknada po utakmici - zapisničar / statističar*). Iznos se pamti uz svaku utakmicu, pa promjena naknade ne mijenja već upisane utakmice.
+- Utakmice odrađene prije aplikacije upisuju se kao broj uz osobu i računaju po sadašnjoj naknadi. Nova sezona ih vraća na nulu.
+
 ## Dolasci u Excel
 
 *Popis treninga → Izvezi dolaske u Excel* (administrator) izvozi jednu trening grupu za odabrano razdoblje od–do. List *Dolasci* je tablica sportaš × trening: ćelija sadrži 1 ili 0, a prikazuje se kao ✓ ili –, pa su zbrojevi i postotci formule. Siva prazna ćelija znači da sportaš tog dana nije bio na popisu grupe, npr. upisan je kasnije ili je već ispisan. Gosti po RP-u stoje ispod i ne ulaze u postotak. List *Treninzi* ima jedan redak po treningu s popisom odsutnih, a list *Po mjesecima* pojavljuje se kad razdoblje obuhvaća više mjeseci.
@@ -76,7 +86,7 @@ U testnoj bazi piše *TESTNA BAZA* u zaglavlju, obavijesti imaju oznaku *TEST* i
 
 ## Promjena poslužitelja
 
-Nakon izmjene `Kod.gs`: zalijepiti novi kod, zatim Deploy → **Manage deployments** → Edit → Version: *New version*. Tako adresa ostaje ista. (*New deployment* napravio bi novu adresu.)
+Nakon izmjene `Kod.gs`: zalijepiti novi kod, zatim Deploy → **Manage deployments** → Edit → Version: *New version*. Tako adresa ostaje ista. (*New deployment* napravio bi novu adresu.) Ako izmjena dodaje listove ili stupce, prije objave jednom pokrenuti `postavi`. Može se pokrenuti više puta: postojeće podatke ne dira.
 
 ## Font
 

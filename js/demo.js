@@ -32,7 +32,11 @@ export function demoData() {
       { email: 'trener@example.com', ime: 'Toni Trener', uloga: 'Trener', grupe: ['G01', 'G05'], aktivan: true }
     ],
     grupe: [], clanovi: [], clanstva: [], treninzi: [], dolasci: [], promjene: [], clanarine: [], ispricnice: [], registracije: [],
-    postavke: { prvo: 25, drugo: 10, trece: 0, km: 25, probni: 5, sezona: '2026/27' }
+    postavke: { prvo: 25, drugo: 10, trece: 0, km: 25, probni: 5, sezona: '2026/27', zapisnik: 7, statistika: 20 },
+    natjecanja: ['Seniori - Prva muška liga', 'Seniori - Druga liga', 'M18', 'M16', 'M14', 'M13', 'M12', 'M11', 'U9', 'Z14', 'Z13'].map((naziv, i) => ({ naziv, stat: i === 0 })),
+    sluzbene: ['Darko Klupić', 'Sanja Zviždić', 'Mirko Ploča', 'Vesna Tablić'].map((n, i) => ({ id: `S000${i + 1}`, ime: n.split(' ')[0], prezime: n.split(' ')[1], dob: `${1974 + i * 4}-0${i + 3}-1${i}`, reg: String(80001 + i), vel: ['L', 'M', 'XL'][i % 3], oib: `0000000090${i + 1}`, tel: `091 000 900${i + 1}`, email: `sluzbena${i + 1}@example.com`, aktivan: 'DA' })),
+    pomocni: ['Ana Semaforić', 'Ivan Zapisnić', 'Lucija Štoperica', 'Mia Sekundić', 'Nika Brojčić', 'Luka Postotić'].map((n, i) => ({ id: `P000${i + 1}`, ime: n.split(' ')[0], prezime: n.split(' ')[1], fun: i < 3 ? 'Zapisničar' : i === 3 ? 'Zapisničar i statističar' : 'Statističar', dob: `${2004 + i}-0${i + 1}-1${i}`, vel: ['S', 'M', 'L'][i % 3], oib: `0000000080${i + 1}`, adresa: `Primjer ulica ${i + 1}`, iban: '', preZ: i < 4 ? 3 * i : '', preS: i > 3 ? i : '', aktivan: 'DA' })),
+    utakmice: [[-20, 1, 'KK Uzorak', [1, 2, 3], []], [-13, 0, 'KK Proba', [1, 3], [5]], [-6, 3, 'KK Primjer', [2, 4], []], [-5, 0, 'KK Vježba', [1, 2], [4, 6]]].map(([d, n, protivnik, z, s], i) => ({ id: `U000${i + 1}`, datum: iso(addDays(today, d)), natjecanje: ['Seniori - Prva muška liga', 'Seniori - Druga liga', 'M18', 'M16'][n], protivnik, zap: z.map(x => `P000${x}`), stat: s.map(x => `P000${x}`), nakZ: 7, nakS: 20 }))
   };
   const used = new Set();
   const fakeOib = () => { // namjerno ne prolazi kontrolnu znamenku, pa ne može biti nečiji stvarni OIB
@@ -204,6 +208,8 @@ const raw = {
     db.postavke.sezona = sezona;
     db.clanovi.forEach(c => { c.rp = ''; });
     db.treninzi = db.treninzi.filter(t => t.datum >= TODAY);
+    db.utakmice = db.utakmice.filter(u => u.datum >= TODAY);
+    db.pomocni.forEach(o => { o.preZ = o.preS = ''; });
   },
   saveMedical(datum, ids) { ids.forEach(id => { db.clanovi.find(c => c.id === id).lij = datum; }); },
   updateMember(id, polja) {
@@ -251,6 +257,14 @@ const raw = {
     r.pdf = 'uzorak';
     return samoIzrada ? null : { ime: `${r.datum} Ispričnica ${c.ime} ${c.prezime} UZORAK.pdf`, blob: await primjer() };
   },
+  savePerson(kl, id, polja) {
+    const prazno = Object.fromEntries(Object.keys(db[kl][0]).map(k => [k, '']));
+    if (id) Object.assign(db[kl].find(o => o.id === id), polja); else db[kl].push({ ...prazno, ...polja, aktivan: 'DA', id: next(db[kl], 'id', kl === 'pomocni' ? 'P' : 'S') });
+  },
+  saveMatch({ id, ...d }) {
+    if (id) Object.assign(db.utakmice.find(u => u.id === id), d); else db.utakmice.push({ id: next(db.utakmice, 'id', 'U'), ...d, nakZ: db.postavke.zapisnik, nakS: db.postavke.statistika });
+  },
+  deleteMatch(id) { db.utakmice = db.utakmice.filter(u => u.id !== id); },
   addUser(u) {
     if (db.korisnici.some(x => x.email === u.email)) throw new Error('Taj e-mail već je na popisu korisnika.');
     db.korisnici.push({ ...u, aktivan: true }); db.imena[u.email] = u.ime;
