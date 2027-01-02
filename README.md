@@ -55,6 +55,10 @@ Vidi ih samo administrator: Grupe → *Službene osobe*.
 - Naknade su u listu Postavke (*Naknada po utakmici - zapisničar / statističar*). Iznos se pamti uz svaku utakmicu, pa promjena naknade ne mijenja već upisane utakmice.
 - Broj utakmica i naknada zbrajaju se iz upisanih utakmica tekuće sezone. Stupci „prije aplikacije” u starijim tablicama više se ne čitaju.
 
+## Nova verzija u pregledniku
+
+GitHub Pages dopušta pregledniku da datoteke 10 minuta koristi bez provjere. Zato `js/verzija.js` nakon učitavanja i pri povratku u aplikaciju uspoređuje datoteke s objavljenima i po potrebi jednom ponovno učita stranicu. Unos u tijeku ne prekida.
+
 ## Kalendar
 
 Na početnoj je tjedni kalendar s terminima treninga i utakmicama u obje dvorane. Slaže ga `js/kalendar.js` iz tri lista baze, koje napravi `postavi`:

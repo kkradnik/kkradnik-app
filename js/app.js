@@ -1668,6 +1668,7 @@ async function boot() {
 }
 // Osvježavanje u pozadini nikad ne prekida unos koji je u tijeku.
 const editing = () => sending > 0 || !bg.hidden || Boolean(tmp) || Boolean(ut) || /^(uredi|registracija)-/.test(location.hash.slice(1)) || (location.hash === '#sezona' && sPick.size > 0) || ['trazi', 'isp-trazi'].includes(document.activeElement?.id);
+window.kkrZauzeto = editing; // verzija.js ne učitava novu verziju usred unosa
 async function reload(manual) {
   if (manual) toast('Osvježavam podatke…');
   try { await server.refresh(); loadedAt = Date.now(); showUser(); if (!editing()) render(); if (manual) toast('Podaci su osvježeni.'); }
