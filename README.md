@@ -69,7 +69,7 @@ Datum liječničkog upisuje samo administrator, skupno ili pojedinačno; trener 
 
 ## Obavijesti e-poštom
 
-Zadano svaka promjena statusa ide svim administratorima i na adresu iz `POSTAVKE.KLUB_MAIL`, zahtjevi idu administratorima, a odgovor na zahtjev treneru. Administrator to mijenja u aplikaciji (Više → *Obavijesti e-mailom*), po ulozi ili za pojedinog korisnika. Postavke su u listu *Obavijesti* (DA, NE ili prazno = kao uloga); aplikacija ga napravi pri prvom spremanju. Popis obavijesti je `OBAVIJESTI` u `Kod.gs`. Google s običnog računa dopušta 100 primatelja dnevno.
+Zadano svaka promjena statusa ide svim administratorima i na adresu iz `POSTAVKE.KLUB_MAIL`, zahtjevi idu administratorima, a odgovor na zahtjev treneru. Administrator to mijenja u aplikaciji (Više → Korisnici i uloge → *Upravljaj e-mail obavijestima*), po ulozi ili za pojedinog korisnika. Postavke su u listu *Obavijesti* (DA, NE ili prazno = kao uloga); aplikacija ga napravi pri prvom spremanju. Popis obavijesti je `OBAVIJESTI` u `Kod.gs`. Google s običnog računa dopušta 100 primatelja dnevno.
 
 ## Postavljanje
 

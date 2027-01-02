@@ -857,7 +857,6 @@ function vMore() {
   view.innerHTML = `<h1>Više</h1>
     <ul class="list" style="margin-top:16px">
       ${isAdmin() ? row('korisnici', 'Korisnici i uloge', `${db.korisnici.length} ${db.korisnici.length === 1 ? 'korisnik' : 'korisnika'}`) : ''}
-      ${isAdmin() ? row('obavijesti', 'Obavijesti e-mailom', 'Tko prima koje obavijesti') : ''}
       ${seesAll() ? row('clanarine', 'Članarine i obitelji', (n => n ? `${n} djece treba razvrstati` : 'Sva djeca su razvrstana')(db.clanarine.filter(f => f.red === '' && !f.obitelj && f.izuzece === '' && placa(f.clan)).length)) : ''}
       ${isAdmin() ? row('sezona', 'Promjena grupa i nova sezona', 'Premještaj sportaša, završetak sezone') : ''}
       ${row('lijecnicki', 'Liječnički pregledi', seesAll() ? 'Pregled stanja i skupni upis' : 'Do kada vrijede pregledi vaših sportaša')}
@@ -874,7 +873,7 @@ function vUsers() {
   if (!isAdmin()) return vNotFound();
   const gs = new Map(db.grupe.map(g => [g.id, g.kratko]));
   view.innerHTML = `${back('vise', 'Više')}<h1>Korisnici i uloge</h1>
-    <div class="btns"><button class="btn red" data-act="adduser">Dodaj korisnika</button></div>
+    <div class="btns"><button class="btn red" data-act="adduser">Dodaj korisnika</button><button class="btn ghost" data-go="obavijesti">Upravljaj e-mail obavijestima</button></div>
     <ul class="list" style="margin-top:16px">${db.korisnici.map(u => `<li><button class="row" data-act="edituser" data-e="${esc(u.email)}"><span class="av" aria-hidden="true">${esc(initials(u.ime))}</span><span class="t"><b>${esc(u.ime)}</b><small>${esc(u.email)}${u.grupe.length ? ' · ' + esc(u.grupe.map(x => gs.get(x) || x).join(', ')) : ''}</small></span><span class="badge ${!u.aktivan ? 'st-Ispisan' : u.uloga === 'Administrator' ? 'st-Aktivan' : 'st-Zatraženo'}">${esc(u.aktivan ? u.uloga : 'Bez pristupa')}</span><span class="chev" aria-hidden="true">›</span></button></li>`).join('')}</ul>
     <p class="muted" style="font-size:14px">Korisnik se prijavljuje Google računom s ovog popisa. Promjena vrijedi odmah.</p>`;
 }
@@ -894,7 +893,7 @@ const svojaPravila = u => vrsteZa(u.uloga).filter(v => v.id in (db.obavijesti.pr
 const prima = (u, v) => db.obavijesti.pravila[u.email]?.[v] ?? primaUloga(u.uloga, v);
 function vObavijesti() {
   if (!isAdmin()) return vNotFound();
-  const glava = `${back('vise', 'Više')}<h1>Obavijesti e-mailom</h1>`;
+  const glava = `${back('korisnici', 'Korisnici i uloge')}<h1>Obavijesti e-mailom</h1>`;
   if (!db.obavijesti) { view.innerHTML = glava + CEKA; return; }
   const red = (kome, ikona, naziv, opis) => `<li><button class="row" data-act="obavijesti" data-k="${esc(kome)}">${ikona}<span class="t"><b>${esc(naziv)}</b><small>${esc(opis)}</small></span><span class="chev" aria-hidden="true">›</span></button></li>`;
   const broj = (uloga, f, glagol) => { const vs = vrsteZa(uloga), n = vs.filter(f).length; return n === vs.length ? glagol + ' sve obavijesti' : n ? `${glagol} ${n} od ${vs.length}` : `ne ${glagol} obavijesti`; };
