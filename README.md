@@ -50,10 +50,10 @@ Kod promjene grupe staro članstvo dobiva status *Premješten*, a novo se otvara
 Vidi ih samo administrator: Grupe → *Službene osobe*.
 
 - Listovi *Službene osobe*, *Zapisnik i statistika* i *Utakmice* nalaze se u bazi. Napravi ih `postavi`; dok ih nema, aplikacija na tom mjestu prikazuje napomenu.
-- Uz utakmicu se biraju zapisničari i statističari. Statistika se nudi samo za natjecanja koja u `Kod.gs` (`NATJECANJA`) imaju `stat: true`, a to je sad Prva muška liga.
+- Uz utakmicu se biraju zapisničari i statističari. Natjecanja su u `Kod.gs` (`NATJECANJA`): `stat: true` znači da rade i statističari (Prva muška liga), a `vise: true` da se uz svakog zapisničara upisuje broj utakmica (MDK turnir). U listu *Utakmice* to piše kao `P0001:3`.
 - Tko je zapisničar može raditi i statistiku i obrnuto, ali na istoj utakmici samo jednu funkciju.
 - Naknade su u listu Postavke (*Naknada po utakmici - zapisničar / statističar*). Iznos se pamti uz svaku utakmicu, pa promjena naknade ne mijenja već upisane utakmice.
-- Utakmice odrađene prije aplikacije upisuju se kao broj uz osobu i računaju po sadašnjoj naknadi. Nova sezona ih vraća na nulu.
+- Broj utakmica i naknada zbrajaju se iz upisanih utakmica tekuće sezone. Stupci „prije aplikacije” u starijim tablicama više se ne čitaju.
 
 ## Pravila kluba
 

@@ -217,7 +217,23 @@ input[disabled],select[disabled]{background:var(--card);color:var(--mut)}
 .naslov{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
 .naslov .seg{margin-top:0}
 .att.zauzet{opacity:.5}
-.obav small{display:block;font-weight:400;font-size:14px;margin-top:1px}
+.obav small,.tri small{display:block;font-weight:400;font-size:14px;margin-top:1px}
+/* jedan od tri izbora, izgledom kao kvačice */
+.tri{border:0;border-bottom:1px solid var(--line);margin:16px 0 0;padding:0 0 12px;min-width:0;display:flex;flex-wrap:wrap;gap:0 20px}
+.tri legend{padding:0;font-weight:600}
+.tri .chk{margin-top:4px;min-height:44px;align-items:center;gap:8px}
+.tri .chk input{appearance:none;-webkit-appearance:none;margin:0;padding:0;border:2px solid var(--rub);border-radius:5px;background:var(--bg);display:grid;place-items:center}
+.tri .chk input:checked{background:var(--ink);border-color:var(--ink)}
+.tri .chk input:checked::after{content:'✓';color:#fff;font-weight:700;font-size:15px;line-height:1}
+/* broj utakmica na turniru, uz odabranog zapisničara */
+.utred{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
+.utred .att{flex:1;min-width:0;border-bottom:0}
+.kom{display:flex;align-items:center;gap:4px;flex:none}
+.kom[hidden]{display:none}
+.kom button{width:44px;height:44px;border:0;border-radius:10px;background:var(--ploha);font-size:22px;font-weight:600;line-height:1}
+.kom button:disabled{opacity:.4}
+.kom input{width:52px;min-height:44px;padding:0;text-align:center;font-weight:600;-moz-appearance:textfield;appearance:textfield}
+.kom input::-webkit-inner-spin-button,.kom input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .vrh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:-8px}
 .vrh .back{margin-top:0}
 .vrh .seg{margin-top:0}
