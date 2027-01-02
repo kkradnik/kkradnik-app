@@ -1,6 +1,6 @@
 // Pregled s izmišljenim podacima: radi bez poslužitelja, promjene vrijede samo dok je stranica otvorena.
 // Sva imena, brojevi telefona i OIB-i su izmišljeni (OIB-i namjerno ne prolaze kontrolnu znamenku).
-import { TODAY, addDays, diff, iso, nextWeekday, oibOk, pad, stamp, today } from './util.js';
+import { TODAY, addDays, diff, iso, nextWeekday, oibOk, pad, parse, stamp, today } from './util.js';
 import { db, setDb, touch, user } from './state.js';
 import { dativ, rodOd } from './ispricnica.js';
 import { primjer } from './primjer.js';
@@ -149,11 +149,12 @@ export function demoData() {
   db.rpGrupe = db.grupe.map(({ id, naziv, kratko }) => ({ id, naziv, kratko, treneri: prezimena(id) }));
   const M = 'Modec', GI = 'Gimnazija', sub = iso(addDays(today, 7 + 6 - ((today.getDay() + 6) % 7 + 1)));
   db.kalendar = {
-    dvorane: [{ id: M, naziv: 'OŠ Ljudevita Modeca' }, { id: GI, naziv: GI }], ekipe: ['Seniori', 'Veterani'], dijelovi: ['1/3', '2/3'], izmjene: [], jednokratni: true,
+    dvorane: [{ id: M, naziv: 'OŠ Ljudevita Modeca' }, { id: GI, naziv: GI }], ekipe: ['Seniori', 'Veterani'], dijelovi: ['1/3', '2/3'], izmjene: [], jednokratni: true, turniri: true,
     termini: [[1, '17:30', '19:00', M, 'G01', '1/3'], [1, '17:30', '19:00', M, 'G02', '1/3'], [1, '19:00', '20:30', M, 'Seniori'], [3, '17:30', '19:00', M, 'G02', '2/3'], [3, '19:00', '20:30', M, 'Seniori'], [4, '17:30', '19:00', M, 'G01', '1/3'], [5, '17:30', '19:00', M, 'G02', '2/3'],
       [1, '18:00', '19:30', GI, 'G03,G04'], [1, '19:30', '20:30', GI, 'G06'], [1, '20:30', '22:00', GI, 'G05'], [2, '19:00', '20:00', GI, 'G01'], [2, '20:00', '21:00', GI, 'G06'], [3, '20:00', '22:00', GI, 'G03,G04'], [4, '19:00', '20:30', GI, 'G06'], [4, '20:30', '22:00', GI, 'G05'], [5, '19:00', '20:30', GI, 'G03,G04'], [6, '09:00', '12:00', GI, '']]
       .map(([dan, od, do_, dvorana, e, dio = ''], i) => ({ id: 'T' + pad(i + 1).padStart(4, '0'), dan, od, do: do_, dvorana, ekipe: e.split(',').filter(Boolean), naziv: e ? '' : 'Trening po potrebi', dio, trener: '', odKad: '', doKad: '' })),
-    raspored: [{ id: 'R0001', ekipa: 'G02', domaca: true, datum: sub, od: '10:00', do: '12:00', dvorana: M, protivnik: 'KK Uzorak', mjesto: '', nap: '', tko: '' }, { id: 'R0002', ekipa: 'G03', domaca: false, datum: iso(addDays(today, 2)), od: '18:00', do: '20:00', dvorana: '', protivnik: 'KK Primjer', mjesto: 'Primjerovo', nap: '', tko: '' }]
+    raspored: [{ id: 'R0001', ekipa: 'G02', domaca: true, datum: sub, od: '10:00', do: '12:00', dvorana: M, protivnik: 'KK Uzorak', mjesto: '', nap: '', tko: '', turnir: false, igre: [] }, { id: 'R0002', ekipa: 'G03', domaca: false, datum: iso(addDays(today, 2)), od: '18:00', do: '20:00', dvorana: '', protivnik: 'KK Primjer', mjesto: 'Primjerovo', nap: '', tko: '', turnir: false, igre: [] },
+      { id: 'R0003', ekipa: 'G01', domaca: true, datum: iso(addDays(parse(sub), 1)), od: '10:00', do: '14:30', dvorana: M, protivnik: 'Zimski turnir', mjesto: '', nap: '', tko: '', turnir: true, igre: [['10:00', '11:00', 'Radnik', 'Uzorak'], ['11:00', '12:00', 'Primjer', 'Ogled'], ['12:30', '13:30', 'Ogled', 'Radnik'], ['13:30', '14:30', 'Uzorak', 'Primjer']].map(([od, do_, a, b]) => ({ od, do: do_, a, b })) }]
   };
   db.imena = Object.fromEntries([...COACH, ...db.korisnici].map(k => [k.email, k.ime]));
   db.grupe.forEach(g => { const k = db.korisnici.filter(u => u.uloga === 'Trener' && u.grupe.includes(g.id)); if (k.length) g.trener = k.map(u => u.ime).join(', '); });
@@ -279,6 +280,7 @@ const raw = {
     if (id) Object.assign(db[kl].find(o => o.id === id), polja); else db[kl].push({ ...prazno, ...polja, aktivan: 'DA', id: next(db[kl], 'id', kl === 'pomocni' ? 'P' : 'S') });
   },
   saveMatch({ id, ...d }) {
+    if (d.raspored) d.datum = db.kalendar.raspored.find(u => u.id === d.raspored).datum;
     if (id) Object.assign(db.utakmice.find(u => u.id === id), d); else db.utakmice.push({ id: next(db.utakmice, 'id', 'U'), ...d, nakZ: db.postavke.zapisnik, nakS: db.postavke.statistika });
   },
   deleteMatch(id) { db.utakmice = db.utakmice.filter(u => u.id !== id); },
@@ -297,8 +299,13 @@ const raw = {
     const k = db.kalendar; k.izmjene = k.izmjene.filter(x => x.termin !== termin || x.datum !== datum);
     if (!redovni) k.izmjene.push({ id: next(k.izmjene, 'id', 'I'), termin, datum, otkazan: false, ...d });
   },
-  saveFixture({ id, ...d }) { const k = db.kalendar; if (id) Object.assign(k.raspored.find(u => u.id === id), d); else k.raspored.push({ id: next(k.raspored, 'id', 'R'), ...d, tko: user.ime }); },
-  deleteFixture(id) { db.kalendar.raspored = db.kalendar.raspored.filter(u => u.id !== id); },
+  saveFixture({ id, ...d }) {
+    const k = db.kalendar, igre = d.igre = [...d.igre].sort((a, b) => a.od.localeCompare(b.od));
+    if (igre.length) Object.assign(d, { od: igre[0].od, do: igre.map(g => g.do).sort().at(-1) });
+    uskladi(id, d.domaca ? d.datum : '');
+    if (id) Object.assign(k.raspored.find(u => u.id === id), d); else k.raspored.push({ id: next(k.raspored, 'id', 'R'), ...d, tko: user.ime });
+  },
+  deleteFixture(id) { uskladi(id, ''); db.kalendar.raspored = db.kalendar.raspored.filter(u => u.id !== id); },
   addUser(u) {
     if (db.korisnici.some(x => x.email === u.email)) throw new Error('Taj e-mail već je na popisu korisnika.');
     db.korisnici.push({ ...u, aktivan: true }); db.imena[u.email] = u.ime;
@@ -306,5 +313,11 @@ const raw = {
   updateUser(u) { Object.assign(db.korisnici.find(x => x.email === u.email), u); db.imena[u.email] = u.ime; },
   signOutUser: () => 1
 };
+// Zapisnik vezan uz domaću utakmicu, kao uskladiZapis u Kod.gs
+function uskladi(rid, datum) {
+  const z = rid && db.utakmice?.find(u => u.raspored === rid);
+  if (!z) return;
+  if (datum) z.datum = datum; else if (z.datum > TODAY) db.utakmice = db.utakmice.filter(u => u !== z); else z.raspored = '';
+}
 export const api = Object.fromEntries(Object.entries(raw).map(([k, f]) => [k, async (...a) => { const r = f(...a); touch(); return r; }]));
 export const loadDemo = () => setDb(demoData());

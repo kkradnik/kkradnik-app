@@ -310,6 +310,18 @@ input[disabled],select[disabled]{background:var(--card);color:var(--mut)}
 .tj-ek .chk{margin:0;min-height:44px;align-items:center;gap:8px}
 .tj-ek .chk input{margin:0}
 .seg[hidden]{display:none}
+.tj-izbori{display:flex;flex-wrap:wrap;gap:0 10px}
+.tj-zap{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:12px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.tj-zap p{flex:1 1 220px;margin:0}
+#tj-turnir{border:0;margin:0;padding:0;min-width:0}
+#tj-raspon{margin-left:12px}
+.tj-igra{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) 44px;gap:6px 8px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.tj-igra:last-child{border-bottom:1px solid var(--line);margin-bottom:12px}
+.tj-igra :is(select,input){width:100%;min-width:0}
+.tj-x{width:44px;height:44px;border:0;border-radius:10px;background:var(--ploha);font-size:22px;line-height:1}
+.tj-igre{list-style:none;margin:0;padding:0}
+.tj-igre li{padding:6px 0;border-bottom:1px solid var(--line)}
+.tj-igre b{display:inline-block;min-width:104px;font-variant-numeric:tabular-nums}
 .tj-pita .btn{flex:1 1 140px!important;min-height:56px}
 .izb label{margin:0;cursor:pointer}
 .izb input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}

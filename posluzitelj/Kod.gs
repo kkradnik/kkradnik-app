@@ -117,7 +117,8 @@ var TABLICE = {
   utakmice: { list: 'Utakmice', novi: 1, polja: {
     id: ['UtakmicaID', 't'], datum: ['Datum', 'd'], natjecanje: ['Natjecanje', 't'], protivnik: ['Detalji', 't', 0, 'Protivnik'],
     zap: ['Zapisničari (OsobaID)', 't'], _zap: ['Zapisničari (za čitanje)', 't'], stat: ['Statističari (OsobaID)', 't'], _stat: ['Statističari (za čitanje)', 't'],
-    nakZ: ['Naknada zapisničara (€)', 'n'], nakS: ['Naknada statističara (€)', 'n'], tko: ['Upisao (email)', 't'], vrijeme: ['Vrijeme upisa', 't'] } },
+    nakZ: ['Naknada zapisničara (€)', 'n'], nakS: ['Naknada statističara (€)', 'n'], tko: ['Upisao (email)', 't'], vrijeme: ['Vrijeme upisa', 't'],
+    raspored: ['RasporedID (domaća utakmica u kalendaru)', 't', 2] } },
   // Kome: Administrator, Trener, Klub ili email korisnika. DA = prima, NE = ne prima, prazno = kao uloga.
   obavijesti: { list: 'Obavijesti', novi: 1, polja: OBAVIJESTI.reduce(function (o, v) { o[v.id] = [v.naziv, 't', v.nova]; return o; }, { kome: ['Kome', 't'] }) },
   // Redovni termini: svaka izmjena zatvara stari redak (Vrijedi do) i dodaje novi, pa prošli tjedni u kalendaru ostaju kakvi su bili.
@@ -130,7 +131,8 @@ var TABLICE = {
     dvorana: ['Dvorana', 't'], tko: ['Upisao (email)', 't'], vrijeme: ['Vrijeme upisa', 't'] } },
   raspored: { list: 'Raspored utakmica', novi: 1, polja: {
     id: ['RasporedID', 't'], ekipa: ['Ekipa (GrupaID ili naziv)', 't'], _ekipa: ['Ekipa (za čitanje)', 't'], vrsta: ['Domaća ili gostujuća', 't'], datum: ['Datum', 'd'], od: ['Od', 't'], 'do': ['Do', 't'],
-    dvorana: ['Dvorana', 't'], protivnik: ['Protivnik', 't'], mjesto: ['Mjesto (gostujuća)', 't'], nap: ['Napomena', 't'], tko: ['Upisao (email)', 't'], vrijeme: ['Vrijeme upisa', 't'] } }
+    dvorana: ['Dvorana', 't'], protivnik: ['Protivnik', 't'], mjesto: ['Mjesto (gostujuća)', 't'], nap: ['Napomena', 't'], tko: ['Upisao (email)', 't'], vrijeme: ['Vrijeme upisa', 't'],
+    turnir: ['Turnir', 't', 2], igre: ['Utakmice turnira', 't', 2] } } // igre: redak „10:00-11:00 | Radnik | Uzorak” za svaku utakmicu
 };
 var KALENDAR = ['termini', 'izmjene', 'raspored'];
 var SLUZBENO = ['sluzbene', 'pomocni', 'utakmice'];
@@ -398,6 +400,8 @@ function dodaj(kljuc, zapisi) {
   if (MEM_['c_' + kljuc]) MEM_['c_' + kljuc] = MEM_['c_' + kljuc].concat(zapisi);
 }
 
+// Stupac dodan naknadno (vrijednost 2) napravi se kad prvi put zatreba, pa nakon novog koda ne treba pokretati postavi().
+function osigurajStupac(kljuc, polje) { if (list(kljuc).st[polje] < 0) dopuniStupce(); }
 function promijeni(kljuc, zapis, izmjene) {
   var l = list(kljuc);
   Object.keys(izmjene).forEach(function (p) {
@@ -876,15 +880,20 @@ function oznake(s) { return s.split(/[,;\s]+/).filter(Boolean); }
 function osobeIz(s) { return oznake(s).map(function (x) { return x.split(':')[0]; }); }
 function brojevi(s) { var o = {}; oznake(s).forEach(function (x) { var d = x.split(':'); if (Number(d[1]) > 1) o[d[0]] = Number(d[1]); }); return o; }
 function imenaOsoba(ids, broj) { return ids.map(function (id) { var x = citaj('pomocni').filter(function (y) { return y.id === id; })[0]; return (x ? puno(x) : id) + (broj && broj[id] ? ' (' + broj[id] + ')' : ''); }).join(', '); }
-function utakmicaVan(u) { return { id: u.id, datum: u.datum, natjecanje: u.natjecanje, protivnik: u.protivnik, zap: osobeIz(u.zap), stat: osobeIz(u.stat), broj: brojevi(u.zap), nakZ: u.nakZ || 0, nakS: u.nakS || 0 }; }
+function utakmicaVan(u) { return { id: u.id, datum: u.datum, natjecanje: u.natjecanje, protivnik: u.protivnik, zap: osobeIz(u.zap), stat: osobeIz(u.stat), broj: brojevi(u.zap), nakZ: u.nakZ || 0, nakS: u.nakS || 0, raspored: u.raspored }; }
 
 // Utakmica i tko je radio zapisnik, a tko statistiku. Iznos naknade zapisuje se uz utakmicu, pa kasnija promjena u listu Postavke ne mijenja stare obračune.
 function spremiUtakmicu(k, d) {
   traziSluzbeno(k);
-  var stara = d.id ? nadji('utakmice', d.id, 'Utakmica nije pronađena. Osvježite aplikaciju.') : null, p = postavkeKluba();
-  provjeri(jeDatum(d.datum), 'Odaberite datum utakmice.');
-  provjeri(d.datum <= danas(), 'Datum utakmice ne može biti u budućnosti.');
-  provjeri(!p.pocetak || d.datum >= p.pocetak, 'Datum je prije početka sezone ' + p.sezona + '.');
+  if (d.raspored) osigurajStupac('utakmice', 'raspored');
+  var stara = d.id ? nadji('utakmice', d.id, 'Utakmica nije pronađena. Osvježite aplikaciju.') : null, p = postavkeKluba(), datum = d.datum;
+  // Zapis domaće utakmice iz kalendara ima njezin datum i smije biti unaprijed: tada su to dogovoreni zapisničari.
+  var veza = (stara && stara.raspored) || d.raspored || '', ras = veza && imaKalendar() ? citaj('raspored').filter(function (x) { return x.id === veza && x.vrsta === 'Domaća'; })[0] : null;
+  if (ras) datum = ras.datum; else provjeri(!d.raspored, 'Utakmica se u kalendaru u međuvremenu promijenila. Osvježite aplikaciju.');
+  if (ras && citaj('utakmice').some(function (u) { return u.raspored === ras.id && u.id !== d.id; })) throw greska('postoji', 'Za ovu utakmicu zapisnik je već upisan. Osvježite aplikaciju.');
+  provjeri(jeDatum(datum), 'Odaberite datum utakmice.');
+  provjeri(ras || datum <= danas(), 'Datum utakmice ne može biti u budućnosti.');
+  provjeri(!p.pocetak || datum >= p.pocetak, 'Datum je prije početka sezone ' + p.sezona + '.');
   // Kod ispravka smije ostati i natjecanje kojeg više nema na popisu.
   var n = NATJECANJA.filter(function (x) { return x.naziv === d.natjecanje; })[0] || (stara && stara.natjecanje && stara.natjecanje === d.natjecanje ? { naziv: stara.natjecanje } : null);
   provjeri(n, 'Odaberite natjecanje.');
@@ -909,9 +918,9 @@ function spremiUtakmicu(k, d) {
     if (b > 1) broj[id] = b;
   });
   var protivnik = cist(d.protivnik, 200); // u aplikaciji: Detalji
-  if (citaj('utakmice').some(function (u) { return u.id !== d.id && u.datum === d.datum && u.natjecanje === n.naziv && u.protivnik.toLowerCase() === protivnik.toLowerCase(); }))
-    throw greska('postoji', 'Utakmica ' + n.naziv + (protivnik ? ' (' + protivnik + ')' : '') + ' za ' + hrDatum(d.datum) + ' već je upisana. Ako je ovo druga utakmica istog dana, navedite to u Detaljima.');
-  var o = { datum: d.datum, natjecanje: n.naziv, protivnik: protivnik, zap: zap.map(function (id) { return id + (broj[id] ? ':' + broj[id] : ''); }).join(', '), _zap: imenaOsoba(zap, broj), stat: stat.join(', '), _stat: imenaOsoba(stat), tko: k.email, vrijeme: sada() };
+  if (citaj('utakmice').some(function (u) { return u.id !== d.id && u.datum === datum && u.natjecanje === n.naziv && u.protivnik.toLowerCase() === protivnik.toLowerCase(); }))
+    throw greska('postoji', 'Utakmica ' + n.naziv + (protivnik ? ' (' + protivnik + ')' : '') + ' za ' + hrDatum(datum) + ' već je upisana. Ako je ovo druga utakmica istog dana, navedite to u Detaljima.');
+  var o = { datum: datum, natjecanje: n.naziv, protivnik: protivnik, zap: zap.map(function (id) { return id + (broj[id] ? ':' + broj[id] : ''); }).join(', '), _zap: imenaOsoba(zap, broj), stat: stat.join(', '), _stat: imenaOsoba(stat), tko: k.email, vrijeme: sada(), raspored: ras ? ras.id : '' };
   if (stara) promijeni('utakmice', stara, o);
   else {
     o.id = noviId('utakmice', 'id', 'U')(); o.nakZ = p.zapisnik; o.nakS = p.statistika;
@@ -944,17 +953,30 @@ function terminVan(t) {
 function kalendarVan() {
   var od = postavkeKluba().pocetak || '';
   return {
-    dvorane: DVORANE, ekipe: EKIPE, dijelovi: DIJELOVI, jednokratni: true, // aplikacija smije slati termin za samo jedan dan
+    dvorane: DVORANE, ekipe: EKIPE, dijelovi: DIJELOVI, jednokratni: true, turniri: true, // što ovaj poslužitelj zna primiti: termin za samo jedan dan, turnir i zapisnik uz utakmicu
     termini: citaj('termini').map(terminVan).filter(function (t) { return t.dan && t.od && t['do'] && (!t.doKad || t.doKad >= od); }),
     izmjene: citaj('izmjene').filter(function (x) { return x.datum >= od || x.noviDatum >= od; }).map(function (x) {
       return { id: x.id, termin: x.termin, datum: x.datum, otkazan: x.otkazan.toUpperCase() === 'DA', noviDatum: x.noviDatum, od: sat(x.od), 'do': sat(x['do']), dvorana: x.dvorana }; }),
     raspored: citaj('raspored').filter(function (x) { return x.datum >= od && sat(x.od) && sat(x['do']); }).map(function (x) {
-      return { id: x.id, ekipa: x.ekipa, domaca: x.vrsta === 'Domaća', datum: x.datum, od: sat(x.od), 'do': sat(x['do']), dvorana: x.dvorana, protivnik: x.protivnik, mjesto: x.mjesto, nap: x.nap, tko: imeUpisa(x.tko) }; })
+      return { id: x.id, ekipa: x.ekipa, domaca: x.vrsta === 'Domaća', datum: x.datum, od: sat(x.od), 'do': sat(x['do']), dvorana: x.dvorana, protivnik: x.protivnik, mjesto: x.mjesto, nap: x.nap, tko: imeUpisa(x.tko), turnir: x.turnir === 'DA', igre: igreIz(x.igre) }; })
   };
 }
 function imeUpisa(email) { var x = sviKorisnici().filter(function (y) { return kljucMaila(y.email) === kljucMaila(email); })[0]; return x ? x.ime : ''; }
 function odgovorKalendar(id) { MEM_ = {}; return { id: id || '', patch: { kalendar: kalendarVan() } }; }
 
+// Utakmice turnira u ćeliji: svaka u svom retku, „10:00-11:00 | Radnik | Uzorak”
+function igreIz(s) {
+  return s.split('\n').map(function (r) { var p = r.split('|'), t = p[0].split(/[-–]/); return { od: sat((t[0] || '').trim()), 'do': sat((t[1] || '').trim()), a: (p[1] || '').trim(), b: (p[2] || '').trim() }; })
+    .filter(function (x) { return x.od && x['do'] && (x.a || x.b); });
+}
+function provjeriIgre(igre) {
+  var ime = function (s) { return cist(s, 40).replace(/[|\n]/g, ' '); };
+  return (Array.isArray(igre) ? igre : []).slice(0, 40).map(function (x, i) {
+    var v = provjeriVrijeme(x || {}), g = { od: v.od, 'do': v['do'], a: ime(x.a), b: ime(x.b) };
+    provjeri(g.a && g.b, (i + 1) + '. utakmica turnira: upišite obje ekipe.');
+    return g;
+  }).sort(function (a, b) { return a.od < b.od ? -1 : a.od > b.od ? 1 : a['do'] < b['do'] ? -1 : 1; });
+}
 function provjeriVrijeme(d) {
   var od = sat(d.od), do_ = sat(d['do']);
   provjeri(od && do_, 'Odaberite početak i kraj.');
@@ -1043,45 +1065,65 @@ function zauzetiTreninzi(datum, od, do_, dvorana) {
 function smijeEkipu(k, e) { return EKIPE.indexOf(e) >= 0 ? jeAdmin(k) : vodi(k, e); }
 function spremiRaspored(k, d) {
   traziKalendar();
-  var stara = d.id ? nadji('raspored', d.id, 'Utakmica je u međuvremenu obrisana. Osvježite aplikaciju.') : null, e = provjeriEkipu(d.ekipa), v = provjeriVrijeme(d), p = postavkeKluba();
+  if (d.turnir) osigurajStupac('raspored', 'turnir');
+  var igre = d.turnir ? provjeriIgre(d.igre) : [], stara = d.id ? nadji('raspored', d.id, 'Utakmica je u međuvremenu obrisana. Osvježite aplikaciju.') : null, e = provjeriEkipu(d.ekipa), p = postavkeKluba();
+  // Turnir traje od početka prve do kraja zadnje utakmice, zajedno sa stankama.
+  var v = igre.length ? { od: igre[0].od, 'do': igre.map(function (x) { return x['do']; }).sort().pop() } : provjeriVrijeme(d);
   trazi(smijeEkipu(k, e) && (!stara || smijeEkipu(k, stara.ekipa)), 'Utakmice možete upisivati samo za svoje grupe.');
   provjeri(jeDatum(d.datum), 'Odaberite datum utakmice.');
   provjeri(!p.pocetak || d.datum >= p.pocetak, 'Datum je prije početka sezone ' + p.sezona + '.');
   provjeri(d.datum <= pomakni(danas(), 400), 'Datum je predaleko u budućnosti.');
   var o = { ekipa: e, _ekipa: imeEkipe(e), vrsta: d.domaca ? 'Domaća' : 'Gostujuća', datum: d.datum, od: v.od, 'do': v['do'], dvorana: d.domaca ? provjeriDvoranu(d.dvorana) : '',
-    protivnik: cist(d.protivnik, 80), mjesto: d.domaca ? '' : cist(d.mjesto, 120), nap: cist(d.nap, 300) };
+    protivnik: cist(d.protivnik, 80), mjesto: d.domaca ? '' : cist(d.mjesto, 120), nap: cist(d.nap, 300),
+    turnir: d.turnir ? 'DA' : '', igre: igre.map(function (x) { return x.od + '-' + x['do'] + ' | ' + x.a + ' | ' + x.b; }).join('\n') };
   if (d.domaca) {
     var druga = citaj('raspored').filter(function (x) { return x.id !== d.id && x.vrsta === 'Domaća' && x.datum === o.datum && x.dvorana === o.dvorana && sat(x.od) < o['do'] && sat(x['do']) > o.od; })[0];
     provjeri(!druga, druga && 'U to je vrijeme u dvorani već utakmica: ' + imeEkipe(druga.ekipa) + ', ' + sat(druga.od) + '–' + sat(druga['do']) + '. Odaberite drugo vrijeme ili dvoranu.');
   }
-  var prije = stara ? { ekipa: stara.ekipa, vrsta: stara.vrsta, datum: stara.datum, od: sat(stara.od), 'do': sat(stara['do']), dvorana: stara.dvorana, protivnik: stara.protivnik, nap: stara.nap } : null;
+  var prije = stara ? { ekipa: stara.ekipa, vrsta: stara.vrsta, datum: stara.datum, od: sat(stara.od), 'do': sat(stara['do']), dvorana: stara.dvorana, protivnik: stara.protivnik, nap: stara.nap, turnir: stara.turnir, igre: stara.igre } : null;
   if (prije && Object.keys(o).every(function (x) { return o[x] === (x === 'od' || x === 'do' ? sat(stara[x]) : stara[x]); })) return odgovorKalendar(stara.id);
   o.tko = k.email; o.vrijeme = sada();
   if (stara) promijeni('raspored', stara, o); else { o.id = noviId('raspored', 'id', 'R')(); dodaj('raspored', [o]); }
-  javiDomacu(k, prije, o);
-  return odgovorKalendar((stara || o).id);
+  var zapis = uskladiZapis(k, (stara || o).id, o.vrsta === 'Domaća' ? o.datum : '');
+  javiDomacu(k, prije, o, zapis.imena);
+  return dodajZapis(odgovorKalendar((stara || o).id), zapis);
 }
+// Zapisnik vezan uz domaću utakmicu prati njezin datum. Kad se utakmica obriše ili više nije domaća, zapis za budući dan se briše
+// (bio je samo dogovoren), a odigrani ostaje u popisu za naknade bez veze s kalendarom.
+function uskladiZapis(k, rid, datum) {
+  var u = imaSluzbeno() ? citaj('utakmice').filter(function (x) { return x.raspored === rid; })[0] : null, out = { imena: '', patch: {} };
+  if (!u) return out;
+  out.imena = [u._zap, u._stat].filter(Boolean).join(', ');
+  if (!datum && u.datum > danas()) { list('utakmice').sh.deleteRow(u._r); MEM_ = {}; out.patch.obrisaneUtakmice = [u.id]; }
+  else if (datum !== u.datum) { promijeni('utakmice', u, datum ? { datum: datum } : { raspored: '' }); out.patch.utakmice = [utakmicaVan(u)]; }
+  if (!jeAdmin(k)) out.patch = {}; // trener zapisničare i naknade ne vidi
+  return out;
+}
+function dodajZapis(odg, zapis) { Object.keys(zapis.patch).forEach(function (p) { odg.patch[p] = zapis.patch[p]; }); return odg; }
 function obrisiRaspored(k, d) {
   traziKalendar();
   var x = nadji('raspored', d.id, 'Utakmica je već obrisana. Osvježite aplikaciju.');
   trazi(smijeEkipu(k, x.ekipa), 'Utakmice možete brisati samo za svoje grupe.');
   list('raspored').sh.deleteRow(x._r);
   MEM_ = {};
-  javiDomacu(k, { ekipa: x.ekipa, vrsta: x.vrsta, datum: x.datum, od: sat(x.od), 'do': sat(x['do']), dvorana: x.dvorana, protivnik: x.protivnik, nap: x.nap }, null);
-  return odgovorKalendar();
+  var zapis = uskladiZapis(k, x.id, '');
+  javiDomacu(k, { ekipa: x.ekipa, vrsta: x.vrsta, datum: x.datum, od: sat(x.od), 'do': sat(x['do']), dvorana: x.dvorana, protivnik: x.protivnik, nap: x.nap, turnir: x.turnir, igre: x.igre }, null, zapis.imena);
+  return dodajZapis(odgovorKalendar(), zapis);
 }
-// prije/sada_: podaci utakmice; null = nije postojala odnosno obrisana je. Prošle utakmice se ne javljaju.
-function javiDomacu(k, prije, sada_) {
+// prije/sada_: podaci utakmice; null = nije postojala odnosno obrisana je. Prošle utakmice se ne javljaju. imena: već upisani zapisničari i statističari.
+function javiDomacu(k, prije, sada_, imena) {
   var bila = prije && prije.vrsta === 'Domaća', je = sada_ && sada_.vrsta === 'Domaća', u = je ? sada_ : prije;
   var zadnji = [bila && prije.datum, je && sada_.datum].filter(Boolean).sort().pop();
   if (!zadnji || zadnji < danas()) return;
   var kada = function (x) { return DANI[danUTjednu(x.datum) - 1].toLowerCase() + ', ' + hrDatum(x.datum) + ' ' + x.od + '–' + x['do']; };
-  var opis = function (x) { return 'Ekipa: ' + imeEkipe(x.ekipa) + (x.protivnik ? '\nProtivnik: ' + x.protivnik : '') + '\nVrijeme: ' + kada(x) + '\nDvorana: ' + nazivDvorane(x.dvorana) + (x.nap ? '\nNapomena: ' + x.nap : ''); };
+  var opis = function (x) { return 'Ekipa: ' + imeEkipe(x.ekipa) + (x.protivnik ? '\n' + (x.turnir ? 'Turnir: ' : 'Protivnik: ') + x.protivnik : '') + '\nVrijeme: ' + kada(x) + '\nDvorana: ' + nazivDvorane(x.dvorana) + (x.nap ? '\nNapomena: ' + x.nap : '') +
+    (x.igre ? '\n\nUtakmice turnira:\n' + igreIz(x.igre).map(function (g) { return g.od + '–' + g['do'] + '  ' + g.a + ' – ' + g.b; }).join('\n') : ''); };
   var treninzi = je ? zauzetiTreninzi(u.datum, u.od, u['do'], u.dvorana) : [];
-  var naslov = !je ? (sada_ ? 'Utakmica više nije domaća: ' : 'Otkazana domaća utakmica: ') : bila ? 'Promijenjena domaća utakmica: ' : 'Domaća utakmica: ';
-  var tekst = k.ime + (!je ? (sada_ ? ' je promijenio/la utakmicu i ona više nije domaća.' : ' je obrisao/la domaću utakmicu iz kalendara.') : bila ? ' je promijenio/la domaću utakmicu.' : ' je upisao/la domaću utakmicu.') + '\n\n' + opis(u) +
+  var t = u.turnir === 'DA', koga = t ? 'domaći turnir' : 'domaću utakmicu';
+  var naslov = !je ? (sada_ ? (t ? 'Turnir više nije domaći: ' : 'Utakmica više nije domaća: ') : t ? 'Otkazan domaći turnir: ' : 'Otkazana domaća utakmica: ') : bila ? (t ? 'Promijenjen domaći turnir: ' : 'Promijenjena domaća utakmica: ') : t ? 'Domaći turnir: ' : 'Domaća utakmica: ';
+  var tekst = k.ime + (!je ? (sada_ ? ' je promijenio/la upis: više se ne igra kod nas.' : ' je obrisao/la ' + koga + ' iz kalendara.') : bila ? ' je promijenio/la ' + koga + '.' : ' je upisao/la ' + koga + '.') + '\n\n' + opis(u) +
     (je && bila ? '\n\nPrije: ' + imeEkipe(prije.ekipa) + ', ' + kada(prije) + ', ' + nazivDvorane(prije.dvorana) : '') +
-    (je ? '\n\nPotrebno je organizirati zapisničare.' : '\n\nAko su zapisničari već dogovoreni, treba im javiti.') +
+    (imena ? '\n\n' + (je ? 'Upisani su: ' : 'Bili su upisani: ') + imena + '. Treba im javiti promjenu.' : je ? '\n\nPotrebno je organizirati zapisničare.' : '') +
     (treninzi.length ? '\n\nU to vrijeme u dvorani su treninzi: ' + treninzi.join(', ') + '.' : '');
   javiAdminima(k, 'domaca', naslov + imeEkipe(u.ekipa) + ', ' + hrDatum(u.datum) + ' u ' + u.od, tekst, 'kalendar-' + u.datum, 'Otvori kalendar');
 }

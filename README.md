@@ -68,6 +68,10 @@ Na početnoj je tjedni kalendar s terminima treninga i utakmicama u obje dvorane
 - *Izmjene termina*: otkazani ili premješteni pojedinačni termini.
 - *Raspored utakmica*: trener upisuje utakmice svojih grupa, administrator svih ekipa. Domaća utakmica zauzima dvoranu, pa se treninzi u to vrijeme prikazuju kao zauzeti, a administratori dobivaju e-mail radi zapisničara.
 
+Turnir je jedan redak u *Rasporedu utakmica*: stupac *Turnir* je `DA`, a *Utakmice turnira* sadrži po jedan redak za svaku utakmicu, npr. `10:00-11:00 | Radnik | Uzorak`. Početak i kraj turnira tada se računaju iz utakmica. Te stupce i vezu sa zapisnikom poslužitelj sam doda kad prvi put zatrebaju.
+
+Klik na domaću utakmicu administratoru nudi upis zapisnika i statistike. Zapis u listu *Utakmice* vezan je stupcem *RasporedID* i preuzima datum iz kalendara. Smije se upisati i unaprijed: do dana utakmice je planiran i ne ulazi u naknade. Kad se utakmica premjesti, pomiče se i zapis; kad se obriše ili više nije domaća, planirani zapis se briše, a odigrani ostaje.
+
 Klik na termin svoje grupe treneru otvara upis ili pregled dolazaka za taj dan, a administratoru to daje tipka *Prikaži dolaznost*. Termin i trening povezani su danom i grupom.
 
 Trener uz termin čita se iz lista *Korisnici* (tko vodi grupu). Za ekipe koje nisu grupe u aplikaciji (`EKIPE`) upisuje se uz termin.
