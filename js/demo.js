@@ -148,7 +148,7 @@ export function demoData() {
   db.rpGrupe = db.grupe.map(({ id, naziv, kratko }) => ({ id, naziv, kratko, treneri: prezimena(id) }));
   const M = 'Modec', GI = 'Gimnazija', sub = iso(addDays(today, 7 + 6 - ((today.getDay() + 6) % 7 + 1)));
   db.kalendar = {
-    dvorane: [{ id: M, naziv: 'OŠ Ljudevita Modeca' }, { id: GI, naziv: GI }], ekipe: ['Seniori', 'Veterani'], dijelovi: ['1/3', '1/2', '2/3'], izmjene: [],
+    dvorane: [{ id: M, naziv: 'OŠ Ljudevita Modeca' }, { id: GI, naziv: GI }], ekipe: ['Seniori', 'Veterani'], dijelovi: ['1/3', '2/3'], izmjene: [],
     termini: [[1, '17:30', '19:00', M, 'G01', '1/3'], [1, '17:30', '19:00', M, 'G02', '1/3'], [1, '19:00', '20:30', M, 'Seniori'], [3, '17:30', '19:00', M, 'G02', '2/3'], [3, '19:00', '20:30', M, 'Seniori'], [4, '17:30', '19:00', M, 'G01', '1/3'], [5, '17:30', '19:00', M, 'G02', '2/3'],
       [1, '18:00', '19:30', GI, 'G03,G04'], [1, '19:30', '20:30', GI, 'G06'], [1, '20:30', '22:00', GI, 'G05'], [2, '19:00', '20:00', GI, 'G01'], [2, '20:00', '21:00', GI, 'G06'], [3, '20:00', '22:00', GI, 'G03,G04'], [4, '19:00', '20:30', GI, 'G06'], [4, '20:30', '22:00', GI, 'G05'], [5, '19:00', '20:30', GI, 'G03,G04'], [6, '09:00', '12:00', GI, '']]
       .map(([dan, od, do_, dvorana, e, dio = ''], i) => ({ id: 'T' + pad(i + 1).padStart(4, '0'), dan, od, do: do_, dvorana, ekipe: e.split(',').filter(Boolean), naziv: e ? '' : 'Trening po potrebi', dio, trener: '', odKad: '', doKad: '' })),

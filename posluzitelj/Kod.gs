@@ -44,7 +44,7 @@ var OBAVIJESTI = [
 // Termini se nakon toga uređuju u aplikaciji (Više → Promjena grupa i nova sezona). Trener se čita iz lista Korisnici, pa ovdje nema imena.
 var DVORANE = [{ id: 'Modec', naziv: 'OŠ Ljudevita Modeca' }, { id: 'Gimnazija', naziv: 'Gimnazija' }];
 var EKIPE = ['Seniori', 'Veterani'];
-var DIJELOVI = ['1/3', '1/2', '2/3'];
+var DIJELOVI = ['1/3', '2/3'];
 var DANI = ['Ponedjeljak', 'Utorak', 'Srijeda', 'Četvrtak', 'Petak', 'Subota', 'Nedjelja'];
 // [dan, od, do, dvorana, ekipe (početak naziva grupe ili EKIPE) ili naziv, dio dvorane]
 var RASPORED = [

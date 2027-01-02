@@ -63,6 +63,8 @@ Na početnoj je tjedni kalendar s terminima treninga i utakmicama u obje dvorane
 - *Izmjene termina*: otkazani ili premješteni pojedinačni termini.
 - *Raspored utakmica*: trener upisuje utakmice svojih grupa, administrator svih ekipa. Domaća utakmica zauzima dvoranu, pa se treninzi u to vrijeme prikazuju kao zauzeti, a administratori dobivaju e-mail radi zapisničara.
 
+Klik na termin svoje grupe treneru otvara upis ili pregled dolazaka za taj dan, a administratoru to daje tipka *Prikaži dolaznost*. Termin i trening povezani su danom i grupom.
+
 Trener uz termin čita se iz lista *Korisnici* (tko vodi grupu). Za ekipe koje nisu grupe u aplikaciji (`EKIPE`) upisuje se uz termin.
 
 ## Pravila kluba
