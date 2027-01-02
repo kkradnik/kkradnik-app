@@ -309,6 +309,8 @@ input[disabled],select[disabled]{background:var(--card);color:var(--mut)}
 .tj-ek{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:0 12px}
 .tj-ek .chk{margin:0;min-height:44px;align-items:center;gap:8px}
 .tj-ek .chk input{margin:0}
+.seg[hidden]{display:none}
+.tj-pita .btn{flex:1 1 140px!important;min-height:56px}
 .izb label{margin:0;cursor:pointer}
 .izb input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}
 .izb span{display:grid;place-items:center;min-height:44px;padding:0 18px;border-radius:9px}

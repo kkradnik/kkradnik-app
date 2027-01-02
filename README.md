@@ -60,6 +60,7 @@ Vidi ih samo administrator: Grupe → *Službene osobe*.
 Na početnoj je tjedni kalendar s terminima treninga i utakmicama u obje dvorane. Slaže ga `js/kalendar.js` iz tri lista baze, koje napravi `postavi`:
 
 - *Termini treninga*: redovni tjedni raspored. Početni je u `RASPORED` u `Kod.gs`, a dalje ga administrator uređuje u aplikaciji (Više → *Promjena grupa i nova sezona*). Izmjena vrijedi od dana kad je upisana: stari redak dobije *Vrijedi do*, a novi *Vrijedi od*, pa prošli tjedni ostaju kakvi su bili.
+- Dodatni trening za samo jedan dan je redak u istom listu kojem su *Vrijedi od* i *Vrijedi do* isti datum.
 - *Izmjene termina*: otkazani ili premješteni pojedinačni termini.
 - *Raspored utakmica*: trener upisuje utakmice svojih grupa, administrator svih ekipa. Domaća utakmica zauzima dvoranu, pa se treninzi u to vrijeme prikazuju kao zauzeti, a administratori dobivaju e-mail radi zapisničara.
 

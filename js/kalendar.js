@@ -14,6 +14,8 @@ export const nazivTermina = t => t.naziv || t.ekipe.map(ekipaTxt).join(', ');
 // Ručno upisan trener ima prednost; inače treneri grupa iz Korisnici i uloge.
 export const trenerTxt = t => t.trener || [...new Set(t.ekipe.flatMap(e => db.rpGrupe.find(g => g.id === e)?.treneri || []))].join(' i ');
 
+// Dodatni trening: termin koji vrijedi samo jedan dan.
+export const jednokratan = t => Boolean(t.doKad) && t.odKad === t.doKad && danU(t.doKad) === t.dan;
 const vrijedi = (t, datum) => (!t.odKad || datum >= t.odKad) && (!t.doKad || datum <= t.doKad);
 const sijeku = (a, b) => a.dvorana === b.dvorana && a.od < b.do && a.do > b.od;
 const redom = (a, b) => a.od.localeCompare(b.od) || a.do.localeCompare(b.do) || a.ime.localeCompare(b.ime, 'hr');

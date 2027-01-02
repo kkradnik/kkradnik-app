@@ -4,6 +4,7 @@ import { TODAY, addDays, diff, iso, nextWeekday, oibOk, pad, stamp, today } from
 import { db, setDb, touch, user } from './state.js';
 import { dativ, rodOd } from './ispricnica.js';
 import { primjer } from './primjer.js';
+import { danU } from './kalendar.js';
 import { PREMJESTEN, placa, poPravilu, redoslijed } from './obitelj.js';
 
 export function demoData() {
@@ -148,7 +149,7 @@ export function demoData() {
   db.rpGrupe = db.grupe.map(({ id, naziv, kratko }) => ({ id, naziv, kratko, treneri: prezimena(id) }));
   const M = 'Modec', GI = 'Gimnazija', sub = iso(addDays(today, 7 + 6 - ((today.getDay() + 6) % 7 + 1)));
   db.kalendar = {
-    dvorane: [{ id: M, naziv: 'OŠ Ljudevita Modeca' }, { id: GI, naziv: GI }], ekipe: ['Seniori', 'Veterani'], dijelovi: ['1/3', '2/3'], izmjene: [],
+    dvorane: [{ id: M, naziv: 'OŠ Ljudevita Modeca' }, { id: GI, naziv: GI }], ekipe: ['Seniori', 'Veterani'], dijelovi: ['1/3', '2/3'], izmjene: [], jednokratni: true,
     termini: [[1, '17:30', '19:00', M, 'G01', '1/3'], [1, '17:30', '19:00', M, 'G02', '1/3'], [1, '19:00', '20:30', M, 'Seniori'], [3, '17:30', '19:00', M, 'G02', '2/3'], [3, '19:00', '20:30', M, 'Seniori'], [4, '17:30', '19:00', M, 'G01', '1/3'], [5, '17:30', '19:00', M, 'G02', '2/3'],
       [1, '18:00', '19:30', GI, 'G03,G04'], [1, '19:30', '20:30', GI, 'G06'], [1, '20:30', '22:00', GI, 'G05'], [2, '19:00', '20:00', GI, 'G01'], [2, '20:00', '21:00', GI, 'G06'], [3, '20:00', '22:00', GI, 'G03,G04'], [4, '19:00', '20:30', GI, 'G06'], [4, '20:30', '22:00', GI, 'G05'], [5, '19:00', '20:30', GI, 'G03,G04'], [6, '09:00', '12:00', GI, '']]
       .map(([dan, od, do_, dvorana, e, dio = ''], i) => ({ id: 'T' + pad(i + 1).padStart(4, '0'), dan, od, do: do_, dvorana, ekipe: e.split(',').filter(Boolean), naziv: e ? '' : 'Trening po potrebi', dio, trener: '', odKad: '', doKad: '' })),
@@ -290,7 +291,7 @@ const raw = {
     const p = db.obavijesti.pravila[kome] ||= {};
     for (const [v, x] of Object.entries(polja)) if (x === null) delete p[v]; else p[v] = x;
   },
-  saveSlot({ id, ...d }) { const k = db.kalendar; if (id) Object.assign(k.termini.find(t => t.id === id), d); else k.termini.push({ id: next(k.termini, 'id', 'T'), ...d, odKad: '', doKad: '' }); },
+  saveSlot({ id, datum, ...d }) { const k = db.kalendar; if (datum) { const t = id && k.termini.find(x => x.id === id), o = { ...d, dan: danU(datum), odKad: datum, doKad: datum }; if (t) Object.assign(t, o); else k.termini.push({ id: next(k.termini, 'id', 'T'), ...o }); return; } if (id) Object.assign(k.termini.find(t => t.id === id), d); else k.termini.push({ id: next(k.termini, 'id', 'T'), ...d, odKad: '', doKad: '' }); },
   deleteSlot(id) { db.kalendar.termini = db.kalendar.termini.filter(t => t.id !== id); },
   saveSlotChange({ termin, datum, redovni, ...d }) {
     const k = db.kalendar; k.izmjene = k.izmjene.filter(x => x.termin !== termin || x.datum !== datum);

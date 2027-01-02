@@ -944,7 +944,7 @@ function terminVan(t) {
 function kalendarVan() {
   var od = postavkeKluba().pocetak || '';
   return {
-    dvorane: DVORANE, ekipe: EKIPE, dijelovi: DIJELOVI,
+    dvorane: DVORANE, ekipe: EKIPE, dijelovi: DIJELOVI, jednokratni: true, // aplikacija smije slati termin za samo jedan dan
     termini: citaj('termini').map(terminVan).filter(function (t) { return t.dan && t.od && t['do'] && (!t.doKad || t.doKad >= od); }),
     izmjene: citaj('izmjene').filter(function (x) { return x.datum >= od || x.noviDatum >= od; }).map(function (x) {
       return { id: x.id, termin: x.termin, datum: x.datum, otkazan: x.otkazan.toUpperCase() === 'DA', noviDatum: x.noviDatum, od: sat(x.od), 'do': sat(x['do']), dvorana: x.dvorana }; }),
@@ -964,16 +964,31 @@ function provjeriVrijeme(d) {
 function provjeriDvoranu(id) { provjeri(DVORANE.some(function (x) { return x.id === id; }), 'Odaberite dvoranu.'); return id; }
 function provjeriEkipu(e) { provjeri(typeof e === 'string' && (EKIPE.indexOf(e) >= 0 || sveGrupe().some(function (g) { return g.id === e; })), 'Odaberite ekipu.'); return e; }
 
-// Redovni tjedni termin. Promjena vrijedi od danas; termin upisan danas samo se ispravlja.
+// Dodatni trening za samo jedan dan: termin kojem su „Vrijedi od” i „Vrijedi do” isti dan.
+function jednokratan(t) { return Boolean(t.doKad) && t.odKad === t.doKad && t.dan === DANI[danUTjednu(t.doKad) - 1]; }
+// Redovni tjedni termin ili, uz d.datum, dodatni trening. Promjena redovnog vrijedi od danas; termin upisan danas samo se ispravlja.
 function spremiTermin(k, d) {
   trazi(jeAdmin(k)); traziKalendar();
   var t = d.id ? nadji('termini', d.id, 'Termin se u međuvremenu promijenio. Osvježite aplikaciju.') : null, v = provjeriVrijeme(d);
-  provjeri(!t || !t.doKad, 'Taj termin više ne vrijedi. Osvježite aplikaciju.');
-  provjeri(DANI[d.dan - 1], 'Odaberite dan.');
+  provjeri(!t || (d.datum ? jednokratan(t) : !t.doKad), 'Taj termin više ne vrijedi. Osvježite aplikaciju.');
+  var dan = d.dan;
+  if (d.datum) {
+    var p = postavkeKluba();
+    provjeri(jeDatum(d.datum), 'Odaberite datum.');
+    provjeri(!p.pocetak || d.datum >= p.pocetak, 'Datum je prije početka sezone ' + p.sezona + '.');
+    provjeri(d.datum <= pomakni(danas(), 400), 'Datum je predaleko u budućnosti.');
+    dan = danUTjednu(d.datum);
+  }
+  provjeri(DANI[dan - 1], 'Odaberite dan.');
   var ekipe = (Array.isArray(d.ekipe) ? d.ekipe : []).map(provjeriEkipu).filter(function (e, i, sve) { return sve.indexOf(e) === i; }), naziv = cist(d.naziv, 60);
   provjeri(ekipe.length || naziv, 'Odaberite grupu ili upišite naziv termina.');
   provjeri(!d.dio || DIJELOVI.indexOf(d.dio) >= 0, 'Odaberite dio dvorane.');
-  var o = { dan: DANI[d.dan - 1], od: v.od, 'do': v['do'], dvorana: provjeriDvoranu(d.dvorana), ekipe: ekipe.join(', '), _ekipe: ekipe.map(imeEkipe).join(', '), naziv: naziv, dio: d.dio || '', trener: cist(d.trener, 80) };
+  var o = { dan: DANI[dan - 1], od: v.od, 'do': v['do'], dvorana: provjeriDvoranu(d.dvorana), ekipe: ekipe.join(', '), _ekipe: ekipe.map(imeEkipe).join(', '), naziv: naziv, dio: d.dio || '', trener: cist(d.trener, 80) };
+  if (d.datum) {
+    o.odKad = o.doKad = d.datum;
+    if (t) promijeni('termini', t, o); else { o.id = noviId('termini', 'id', 'T')(); dodaj('termini', [o]); }
+    return odgovorKalendar((t || o).id);
+  }
   if (t && Object.keys(o).every(function (p) { return o[p] === (p === 'od' || p === 'do' ? sat(t[p]) : t[p]); })) return odgovorKalendar(t.id);
   if (t && t.odKad === danas()) { promijeni('termini', t, o); return odgovorKalendar(t.id); }
   o.id = noviId('termini', 'id', 'T')(); o.odKad = danas(); o.doKad = '';
@@ -989,7 +1004,7 @@ function zatvoriTermin(t) { promijeni('termini', t, { doKad: pomakni(danas(), -1
 function obrisiTermin(k, d) {
   trazi(jeAdmin(k)); traziKalendar();
   var t = nadji('termini', d.id, 'Termin je već obrisan. Osvježite aplikaciju.');
-  if (t.odKad === danas()) list('termini').sh.deleteRow(t._r); else if (!t.doKad) zatvoriTermin(t);
+  if (t.odKad === danas() || jednokratan(t)) list('termini').sh.deleteRow(t._r); else if (!t.doKad) zatvoriTermin(t);
   return odgovorKalendar();
 }
 
