@@ -55,6 +55,16 @@ Vidi ih samo administrator: Grupe → *Službene osobe*.
 - Naknade su u listu Postavke (*Naknada po utakmici - zapisničar / statističar*). Iznos se pamti uz svaku utakmicu, pa promjena naknade ne mijenja već upisane utakmice.
 - Broj utakmica i naknada zbrajaju se iz upisanih utakmica tekuće sezone. Stupci „prije aplikacije” u starijim tablicama više se ne čitaju.
 
+## Kalendar
+
+Na početnoj je tjedni kalendar s terminima treninga i utakmicama u obje dvorane. Slaže ga `js/kalendar.js` iz tri lista baze, koje napravi `postavi`:
+
+- *Termini treninga*: redovni tjedni raspored. Početni je u `RASPORED` u `Kod.gs`, a dalje ga administrator uređuje u aplikaciji (Više → *Promjena grupa i nova sezona*). Izmjena vrijedi od dana kad je upisana: stari redak dobije *Vrijedi do*, a novi *Vrijedi od*, pa prošli tjedni ostaju kakvi su bili.
+- *Izmjene termina*: otkazani ili premješteni pojedinačni termini.
+- *Raspored utakmica*: trener upisuje utakmice svojih grupa, administrator svih ekipa. Domaća utakmica zauzima dvoranu, pa se treninzi u to vrijeme prikazuju kao zauzeti, a administratori dobivaju e-mail radi zapisničara.
+
+Trener uz termin čita se iz lista *Korisnici* (tko vodi grupu). Za ekipe koje nisu grupe u aplikaciji (`EKIPE`) upisuje se uz termin.
+
 ## Pravila kluba
 
 Članarina, probno razdoblje i naknade nalaze se u listu *Postavke*. Administrator ih mijenja u aplikaciji (Više → *Pravila kluba*) ili izravno u stupcu Vrijednost. Nazivi u prvom stupcu i redoslijed prva tri retka moraju ostati isti, jer se na njih oslanjaju formule članarina.

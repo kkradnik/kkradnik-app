@@ -265,6 +265,77 @@ input[disabled],select[disabled]{background:var(--card);color:var(--mut)}
 .sheet:focus{outline:none}
 .pickl,.sheet,.multi-l{scrollbar-color:var(--grey) transparent}
 
+/* Tjedni kalendar. Boje: dvorane žuta i bež, domaća utakmica crvena, gostujuća bijela s crvenim rubom. */
+.tj{margin-top:32px}
+.tj h2{margin:0}
+.tj .naslov .btn,.tj-nav .btn{flex:none;min-width:0}
+.tj-nav{display:flex;align-items:center;gap:6px;margin-top:10px}
+.tj-nav .btn[aria-label]{width:44px;padding:0;font-size:22px;line-height:1}
+.tj-nav b{margin-left:8px;font:700 22px/1.1 'Barlow Condensed',sans-serif}
+.tj .pill{display:inline-flex;align-items:center;gap:8px}
+.tj-kr{display:none}
+@media(max-width:560px){.tj .pill{padding:0 13px}.tj-kr{display:inline}.tj-dug{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}} /* puni naziv ostaje čitaču zaslona */
+.tj-b{display:inline-block;width:12px;height:12px;border-radius:3px;flex:none}
+.dv0{background:var(--yel);color:var(--ink)}
+.dv1{background:#e2d5ba;color:var(--ink)}
+.u-dom{background:var(--red);color:#fff}
+.u-gost{background:var(--bg);color:var(--red);box-shadow:inset 0 0 0 2px var(--red)}
+.tj-leg span::before{display:none}
+.tj-leg .tj-b{margin-right:6px;vertical-align:-1px}
+.tj-mreza{display:none}
+.tj-dani{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0 8px}
+.tj-t{display:flex;flex-direction:column;align-items:center;gap:1px;min-height:62px;padding:6px 0;border:0;border-radius:12px;background:none}
+.tj[data-uredi] .tj-t{min-height:48px}
+.tj-t small{font-size:var(--t-xs);color:var(--mut)}
+.tj-t b{font:700 22px/1.1 'Barlow Condensed',sans-serif}
+.tj-t.danas b{color:var(--red)}
+.tj-t span{display:flex;gap:2px;min-height:8px;margin-top:3px}
+.tj-t .tj-b{width:7px;height:7px;border-radius:50%}
+.tj-t[aria-pressed=true]{background:var(--ink);color:#fff}
+.tj-t[aria-pressed=true] :is(small,b){color:#fff}
+.tj-v{flex:none;width:44px;font-size:var(--t-sm);font-weight:600;line-height:1.35;font-variant-numeric:tabular-nums}
+.tj-p{flex:none;align-self:stretch;width:8px;border-radius:4px}
+.tj-p.u-gost{box-shadow:inset 0 0 0 2px var(--red)}
+.otp{opacity:.55}
+.tj-red:has(.otp) b,.tj-e.otp b{text-decoration:line-through}
+.tj-napomena{background:var(--yel-soft);border-radius:10px;padding:10px 12px;margin:14px 0 0;font-size:var(--t-sm)}
+.tj-napomena[hidden]{display:none}
+.form>[hidden]{display:none}
+.tj-par{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.tj-ek{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:0 12px}
+.tj-ek .chk{margin:0;min-height:44px;align-items:center;gap:8px}
+.tj-ek .chk input{margin:0}
+.izb label{margin:0;cursor:pointer}
+.izb input{position:absolute;opacity:0;width:1px;height:1px;min-height:0;padding:0}
+.izb span{display:grid;place-items:center;min-height:44px;padding:0 18px;border-radius:9px}
+.izb input:checked+span{background:var(--bg);box-shadow:0 1px 2px rgb(0 0 0/.14)}
+.izb input:focus-visible+span{outline:3px solid var(--red);outline-offset:2px}
+@media(min-width:900px){
+  /* kalendar je širi od ostatka stranice, da u dan stanu tri termina jedan uz drugi */
+  .tj{--sir:min(1208px,calc(100vw - 56px));width:var(--sir);margin-inline:calc((100% - var(--sir))/2)}
+  .tj-tel{display:none}
+  .tj-alat{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:10px}
+  .tj-alat .tj-nav,.tj-alat .chips{margin:0}
+  .tj-mreza{display:grid;margin-top:12px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .tj-dan{padding:8px 10px;border:0;border-left:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--card);text-align:left;font-size:var(--t-sm);color:var(--mut)}
+  .tj-dan:first-child{border-left:0}
+  .tj-dan b{font:700 24px/1.1 'Barlow Condensed',sans-serif;color:var(--ink);margin-right:3px}
+  [data-uredi] .tj-dan b{font-size:20px}
+  .tj-dan.danas{box-shadow:inset 0 4px 0 var(--red)}
+  .tj-dan.danas b{color:var(--red)}
+  .tj-sati,.tj-stup{position:relative}
+  .tj-sati span{position:absolute;right:8px;font-size:12px;line-height:1;padding-top:3px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .tj-stup{border-left:1px solid var(--line)}
+  .tj-stup.danas{background:#fffaf0}
+  .tj-stup[data-act]{cursor:pointer}
+  .tj-stup>i{position:absolute;left:0;right:0;height:1px;background:var(--line);pointer-events:none}
+  .tj-e{position:absolute;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:4px 6px;border:0;border-radius:7px;text-align:left;overflow:hidden;font-size:12px;line-height:1.2;outline:1.5px solid var(--bg);outline-offset:0}
+  .tj-e:focus-visible{outline:3px solid var(--red);z-index:2}
+  .tj-e b{font-size:14px;font-weight:700;line-height:1.1;max-width:100%;overflow-wrap:anywhere}
+  .tj-e span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+}
+@media(hover:hover){.tj-e:hover{filter:brightness(.95)}.tj-dan[data-act]:hover{background:var(--ploha)}}
+
 /* Odziv na dodir i prijelazi. Uz smanjeno kretanje na uređaju gasi ih pravilo na vrhu datoteke. */
 button,a,summary,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .btn,.pill,.kpi,.seg button,.kv button,.me{transition:background-color var(--brzo),border-color var(--brzo),color var(--brzo),transform var(--brzo) var(--van)}

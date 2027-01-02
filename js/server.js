@@ -67,6 +67,8 @@ function apply(p) {
   if (p.obrisaneUtakmice) db.utakmice = db.utakmice.filter(u => !p.obrisaneUtakmice.includes(u.id));
   if (p.korisnici) db.korisnici = p.korisnici;
   if (p.obavijesti) db.obavijesti = p.obavijesti;
+  if (p.kalendar) db.kalendar = p.kalendar;
+  if (p.rpGrupe) db.rpGrupe = p.rpGrupe;
   Object.assign(db.postavke, p.postavke);
   if (p.grupe) db.grupe = p.grupe;
   Object.assign(db.imena, p.imena);
@@ -102,6 +104,11 @@ export const api = {
   deleteMatch: id => call('obrisiUtakmicu', { id }),
   saveRules: polja => call('spremiPravila', { polja }),
   saveNotifications: (kome, polja) => call('spremiObavijesti', { kome, polja }),
+  saveSlot: d => call('spremiTermin', d),
+  deleteSlot: id => call('obrisiTermin', { id }),
+  saveSlotChange: d => call('spremiIzmjenu', d),
+  saveFixture: d => call('spremiRaspored', d),
+  deleteFixture: id => call('obrisiRaspored', { id }),
   addUser: u => call('dodajKorisnika', u),
   updateUser: u => call('urediKorisnika', u),
   signOutUser: async email => (await call('odjaviKorisnika', { email, t: Date.now() })).broj
